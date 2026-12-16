@@ -11,10 +11,10 @@ DeepSeek Harness 模型标签与推理等级插件，版本 `0.0.1`。
 
 ## 安装
 
-在 Harness 的「插件」页添加本地目录或使用下列命令。使用命令前先退出 Desktop，完成后重新打开。
+从 [GitHub 仓库](https://github.com/simba1949/dsh-model-info) 安装。使用命令前先退出 Desktop，完成后重新打开。
 
 ```powershell
-dsh plugin --profile desktop add link:D:/Workspace/Codebase/AI/DeepSeekHarness/dsh-model-info
+dsh plugin --profile desktop add git+https://github.com/simba1949/dsh-model-info.git
 ```
 
 在「插件」页确认 `dsh-model-info` 已启用。卸载命令如下。
