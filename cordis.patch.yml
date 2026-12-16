@@ -1,0 +1,4 @@
+# Load the browser half through DSH's normal profile bundle layer.
+- insert:
+    - id: model-info
+      name: dsh-model-info
