@@ -169,18 +169,22 @@ window.__ModuleLoader__.load({
       ROOT_MENU + ' .dsh-mi-menu-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
       ROOT_MENU + ' .dsh-mi-menu-chevron { flex: none; font-size: 15px; line-height: 14px; }',
       '[data-model-menu]:has([data-dsh-model-info-picker]) { width: min(600px, calc(100vw - 24px)) !important; max-width: min(600px, calc(100vw - 24px)) !important; }',
-      '[data-model-menu]:has([data-dsh-model-info-picker]) > :has([data-dsh-model-info-picker]) { overflow: hidden !important; min-height: 0; }',
+      '[data-model-menu]:has([data-dsh-model-info-picker]) > :has([data-dsh-model-info-picker]) { display: flex; flex-direction: column; flex: 0 1 auto; overflow: hidden !important; min-height: 0; }',
       '[data-dsh-model-info-model-entry] { min-height: 34px; }',
       '[data-dsh-model-info-model-entry][hidden] { display: none !important; }',
-      '[data-dsh-model-info-picker] { box-sizing: border-box; container-type: inline-size; width: 100%; min-width: 0; }',
+      '[data-dsh-model-info-picker] { box-sizing: border-box; container-type: inline-size; width: 100%; min-width: 0; min-height: 0; flex: 0 1 auto; }',
       '.dsh-mi-picker { display: flex; flex-direction: column; gap: 8px; padding: 6px; color: inherit; font-size: 13px; line-height: 18px; font-weight: 400; }',
+      '.dsh-mi-picker > input { flex: none; }',
       '.dsh-mi-picker input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 5px 9px; border: 1px solid var(--dsw-alias-border-primary, #8885); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; }',
       '.dsh-mi-picker input::placeholder { color: inherit; opacity: .65; }',
       '.dsh-mi-picker input:focus-visible, .dsh-mi-row:focus-visible { outline: 1px solid var(--dsw-alias-state-business-primary, #819bd5); outline-offset: -1px; }',
-      '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: min(144px, 30vh); max-height: min(48vh, 360px); }',
-      '.dsh-mi-providers, .dsh-mi-models { min-width: 0; overflow: auto; overscroll-behavior: contain; }',
+      '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 0 1 auto; min-height: 0; max-height: min(48vh, 360px); overflow: hidden; }',
+      '.dsh-mi-providers, .dsh-mi-models, .dsh-mi-model-list { min-width: 0; min-height: 0; }',
+      '.dsh-mi-providers, .dsh-mi-model-list { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--dsh-scrollbar-thumb, #8886) transparent; }',
       '.dsh-mi-providers { border-inline-end: 1px solid #8883; padding-inline-end: 6px; }',
-      '.dsh-mi-models { padding-inline-start: 8px; }',
+      '.dsh-mi-models { display: flex; flex-direction: column; overflow: hidden; padding-inline-start: 8px; }',
+      '.dsh-mi-models > input, .dsh-mi-models > .dsh-mi-heading, .dsh-mi-back { flex: none; }',
+      '.dsh-mi-model-list { position: relative; flex: 0 1 auto; }',
       '.dsh-mi-heading, .dsh-mi-status { padding: 4px 7px; opacity: .72; font-size: 11px; line-height: 16px; font-weight: 500; }',
       '.dsh-mi-models > input { margin: 2px 0 5px; }',
       '.dsh-mi-row { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-height: 29px; padding: 4px 7px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }',
@@ -193,8 +197,7 @@ window.__ModuleLoader__.load({
       '.dsh-mi-secondary { font-size: 11px; line-height: 16px; opacity: .72; flex: none; }',
       '.dsh-mi-back { display: none; }',
       '@container (max-width: 520px) {',
-      '  .dsh-mi-columns { display: block; max-height: none; }',
-      '  .dsh-mi-providers, .dsh-mi-models { max-height: min(48vh, 360px); }',
+      '  .dsh-mi-columns { grid-template-columns: minmax(0, 1fr); }',
       '  .dsh-mi-providers { border: 0; padding: 0; }',
       '  .dsh-mi-models { padding: 0; }',
       '  .dsh-mi-columns[data-page="providers"] .dsh-mi-models, .dsh-mi-columns[data-page="models"] .dsh-mi-providers { display: none; }',
@@ -771,6 +774,16 @@ window.__ModuleLoader__.load({
           selected.scrollIntoView({ block: 'nearest' })
         }
       }, [group && group.id, page, searching])
+      React.useLayoutEffect(function () {
+        if (searching || !root.current) return
+        const list = root.current.querySelector('.dsh-mi-model-list')
+        const selected = list && list.querySelector('[data-picker-selected-model]')
+        if (!selected || !list.clientHeight) return
+        const top = selected.offsetTop
+        const bottom = top + selected.offsetHeight
+        if (top < list.scrollTop) list.scrollTop = top
+        else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight
+      }, [group && group.id, current && current.model, page, searching])
       const chooseProvider = function (id) {
         setProvider(id)
         setGlobal('')
@@ -859,7 +872,8 @@ window.__ModuleLoader__.load({
         const selected = !!current && current.provider === entry.group.id && current.model === entry.model.id
         return React.createElement('button', {
           key: JSON.stringify([entry.group.id, entry.model.id]), type: 'button', className: 'dsh-mi-row',
-          'data-picker-row': '', 'aria-pressed': selected, disabled: busy,
+          'data-picker-row': '', 'data-picker-selected-model': selected ? '' : undefined,
+          'aria-pressed': selected, disabled: busy,
           title: displayModelName(entry.model) + SEPARATOR + displayProviderName(entry.group),
           onClick: function () { chooseModel(entry) },
         }, React.createElement('span', null,
@@ -889,8 +903,9 @@ window.__ModuleLoader__.load({
             placeholder: messageFor(props.translate, 'searchProvider'), value: localQuery,
             onChange: function (event) { setLocal(event.target.value) },
           }) : null,
-          status ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' }, status) : null,
-          modelRows)),
+          React.createElement('div', { className: 'dsh-mi-model-list' },
+            status ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' }, status) : null,
+            modelRows))),
       state && state.error && state.status === 'error' || state && Array.isArray(state.failures) && state.failures.length
         ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' },
           state.error || state.failures.map(function (failure) { return failure.name || failure.id }).join(', '),
