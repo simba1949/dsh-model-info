@@ -1,6 +1,16 @@
 # dsh-model-info 测试报告
 
-## 本次修复验证
+## 历史验证 0.1.0：供应商与模型目录
+
+- `npm run check` 通过；`npm test` 35/35 通过。
+- 在隔离的 Harness Web profile 中通过本地链接加载 0.1.0；安装文件与源码的 SHA-256 一致。
+- 1200×800 预览显示双栏；480×800 显示供应商页和模型页，返回按钮可用。
+- 验证局部搜索无结果提示、跨供应商搜索、Enter 选择，以及底栏模型和推理等级更新。未发送消息。
+- 源码 `client.js` SHA-256：`F559A3FA0A2AAD8372556D88594CFE3A207A866B422F99D4DD7974A117B5ED39`。
+- 未操作正在执行任务的 Desktop 窗口。隔离预览进程和 profile 已清理；现有 Desktop 安装未更新。
+- Claude Code 校验失败：缺少 Claude 插件清单。Codex 安装需要插件市场及 Codex 插件格式；本项目依赖 Harness 的浏览器加载器和插槽，无法在两者中运行。
+
+## 历史验证：等级过滤与团队状态
 
 - `npm run check` 通过。
 - 将 `client.js` 的 178 处 `var` 声明改为 `const` 或 `let`。

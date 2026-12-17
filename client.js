@@ -20,7 +20,7 @@ window.__ModuleLoader__.load({
     const SEPARATOR = ' · '
     const MESSAGES = {
       effort: { en: 'Reasoning effort', zh: '推理等级' },
-      unset: { en: 'Not set', zh: '未设置' },
+      defaultEffort: { en: 'Default', zh: 'Default' },
       unavailable: { en: 'This effort is not configured by the adapter', zh: '当前适配器未配置此等级' },
       noDirectory: { en: 'Session model directory unavailable', zh: '会话模型目录不可用' },
       saveFailed: { en: 'Could not save reasoning effort', zh: '推理等级保存失败' },
@@ -29,6 +29,18 @@ window.__ModuleLoader__.load({
       teamOff: { en: 'Agent teamwork: disabled', zh: '智能体团队协作：已关闭' },
       teamUnknown: { en: 'Agent teamwork: unavailable', zh: '智能体团队协作：状态未就绪' },
       request: { en: 'Request effort', zh: '当前请求等级' },
+      model: { en: 'Model', zh: '模型' },
+      providers: { en: 'Providers', zh: '供应商' },
+      searchAll: { en: 'Search all providers or models…', zh: '搜索所有供应商或模型…' },
+      searchProvider: { en: 'Search models in this provider…', zh: '搜索当前供应商的模型…' },
+      backProviders: { en: 'Back to providers', zh: '返回供应商' },
+      noMatches: { en: 'No matching models', zh: '没有匹配的模型' },
+      noModels: { en: 'No models available', zh: '暂无可用模型' },
+      currentProvider: { en: 'Current provider', zh: '当前供应商' },
+      selected: { en: 'Selected', zh: '已选中' },
+      loading: { en: 'Loading models…', zh: '正在加载模型…' },
+      retry: { en: 'Retry', zh: '重试' },
+      selectFailed: { en: 'Could not select model', zh: '模型选择失败' },
     }
     function translateMessage(locale, key) {
       const message = MESSAGES[key]
@@ -50,6 +62,7 @@ window.__ModuleLoader__.load({
       'releasedAt',
       'date',
     ]
+    const ROOT_MENU = '[data-model-menu]:has([data-dsh-model-info-model-entry]:not([hidden]))'
     const STYLE_TEXT = [
       '[data-dsh-model-info], [data-dsh-model-info-pending] {',
       '  display: inline-flex;',
@@ -143,6 +156,49 @@ window.__ModuleLoader__.load({
       '.dsh-model-info-effort-option[aria-checked="true"] { background: var(--dsw-alias-bg-interactive-hover, rgba(128,128,128,.16)); }',
       'button[aria-haspopup="menu"] > span:has([data-dsh-model-info]) + span {',
       '  display: none !important;',
+      '}',
+      ROOT_MENU + ' { width: min(304px, calc(100vw - 24px)) !important; max-width: min(304px, calc(100vw - 24px)) !important; padding: 6px !important; }',
+      ROOT_MENU + ' button[role="menuitem"] { box-sizing: border-box; min-width: 0; width: 100%; height: 32px; min-height: 32px; padding: 0 8px; gap: 6px; border-radius: 6px; align-items: center; font-size: 13px !important; line-height: 18px !important; font-weight: 400 !important; }',
+      ROOT_MENU + ' button[role="menuitem"] > span:first-child { flex: 0 0 auto; font-size: 13px !important; line-height: 18px !important; }',
+      ROOT_MENU + ' button[role="menuitem"] > span:nth-child(2) { flex: 1; min-width: 0; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px !important; line-height: 18px !important; opacity: .76; }',
+      ROOT_MENU + ' [data-model-menu-pane="agent-team"] > span:nth-child(2) { color: inherit !important; }',
+      ROOT_MENU + ' button[role="menuitem"] > svg { flex: none; width: 14px; height: 14px; opacity: .7; }',
+      ROOT_MENU + ' button[role="menuitem"]:hover, ' + ROOT_MENU + ' button[role="menuitem"]:focus-visible { background: color-mix(in srgb, currentColor 8%, transparent); }',
+      ROOT_MENU + ' button[role="menuitem"]:focus-visible { outline: 1px solid var(--dsw-alias-state-business-primary, #819bd5); outline-offset: -1px; }',
+      ROOT_MENU + ' .dsh-mi-menu-value { display: flex; justify-content: flex-end; align-items: center; gap: 5px; }',
+      ROOT_MENU + ' .dsh-mi-menu-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+      ROOT_MENU + ' .dsh-mi-menu-chevron { flex: none; font-size: 15px; line-height: 14px; }',
+      '[data-model-menu]:has([data-dsh-model-info-picker]) { width: min(600px, calc(100vw - 24px)) !important; max-width: min(600px, calc(100vw - 24px)) !important; }',
+      '[data-model-menu]:has([data-dsh-model-info-picker]) > :has([data-dsh-model-info-picker]) { overflow: hidden !important; min-height: 0; }',
+      '[data-dsh-model-info-model-entry] { min-height: 34px; }',
+      '[data-dsh-model-info-model-entry][hidden] { display: none !important; }',
+      '[data-dsh-model-info-picker] { box-sizing: border-box; container-type: inline-size; width: 100%; min-width: 0; }',
+      '.dsh-mi-picker { display: flex; flex-direction: column; gap: 8px; padding: 6px; color: inherit; font-size: 13px; line-height: 18px; font-weight: 400; }',
+      '.dsh-mi-picker input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 5px 9px; border: 1px solid var(--dsw-alias-border-primary, #8885); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; }',
+      '.dsh-mi-picker input::placeholder { color: inherit; opacity: .65; }',
+      '.dsh-mi-picker input:focus-visible, .dsh-mi-row:focus-visible { outline: 1px solid var(--dsw-alias-state-business-primary, #819bd5); outline-offset: -1px; }',
+      '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: min(144px, 30vh); max-height: min(48vh, 360px); }',
+      '.dsh-mi-providers, .dsh-mi-models { min-width: 0; overflow: auto; overscroll-behavior: contain; }',
+      '.dsh-mi-providers { border-inline-end: 1px solid #8883; padding-inline-end: 6px; }',
+      '.dsh-mi-models { padding-inline-start: 8px; }',
+      '.dsh-mi-heading, .dsh-mi-status { padding: 4px 7px; opacity: .72; font-size: 11px; line-height: 16px; font-weight: 500; }',
+      '.dsh-mi-models > input { margin: 2px 0 5px; }',
+      '.dsh-mi-row { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-height: 29px; padding: 4px 7px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }',
+      '.dsh-mi-row > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+      '.dsh-mi-row:hover, .dsh-mi-row[aria-pressed="true"] { background: color-mix(in srgb, currentColor 8%, transparent); }',
+      '.dsh-mi-row[aria-pressed="true"] { font-weight: 500; }',
+      '.dsh-mi-picker [data-dsh-model-info-catalog-label] { max-width: 100%; gap: 5px; vertical-align: middle; }',
+      '.dsh-mi-picker .dsh-model-info-native-badge, .dsh-mi-picker [data-dsh-model-info-badge] { font-size: 10px; line-height: 15px; }',
+      '.dsh-mi-row:disabled { opacity: .55; cursor: default; }',
+      '.dsh-mi-secondary { font-size: 11px; line-height: 16px; opacity: .72; flex: none; }',
+      '.dsh-mi-back { display: none; }',
+      '@container (max-width: 520px) {',
+      '  .dsh-mi-columns { display: block; max-height: none; }',
+      '  .dsh-mi-providers, .dsh-mi-models { max-height: min(48vh, 360px); }',
+      '  .dsh-mi-providers { border: 0; padding: 0; }',
+      '  .dsh-mi-models { padding: 0; }',
+      '  .dsh-mi-columns[data-page="providers"] .dsh-mi-models, .dsh-mi-columns[data-page="models"] .dsh-mi-providers { display: none; }',
+      '  .dsh-mi-back { display: flex; }',
       '}',
     ].join('\n')
 
@@ -302,23 +358,21 @@ window.__ModuleLoader__.load({
       return efforts.filter(function (entry) { return entry && effortId(entry.id) })
     }
 
+    // The adapter advertises efforts in ascending order.
+    function lowestDeclaredEffort(model) {
+      const efforts = declaredEfforts(model)
+      return efforts && efforts.length ? efforts[0].id : ''
+    }
+
     function sameEffort(left, right) {
       return !!left && !!right && (left === right
         || (!!effortKind(left) && effortKind(left) === effortKind(right)))
     }
 
-    function isDeepSeekModel(selection, model) {
-      return !!selection && !!model && (selection.provider === 'deepseek-account'
-        || selection.provider === 'deepseek-official'
-        || /deepseek/i.test(text(model.id)) || /deepseek/i.test(text(model.name)))
-    }
-
     function allowedEffort(selection, model, id) {
       if (!selection || !model || !effortId(id)) return false
-      if (isDeepSeekModel(selection, model)) return ['low', 'high', 'max'].indexOf(effortKind(id)) >= 0
       const declared = declaredEfforts(model)
-      return declared === null ? !!effortKind(id)
-        : declared.some(function (entry) { return sameEffort(entry.id, id) })
+      return !!declared && declared.some(function (entry) { return sameEffort(entry.id, id) })
     }
 
     // Rank the supported levels so a missing preference falls back to the lowest.
@@ -355,8 +409,7 @@ window.__ModuleLoader__.load({
       if (!selection || !model) return selection
       const levels = policyLevels(selection, model).filter(function (id) { return allowedEffort(selection, model, id) })
       if (!effortId(currentEffort)) {
-        const defaultEffort = model.reasoning && model.reasoning.defaultEffort
-        currentEffort = allowedEffort(selection, model, defaultEffort) ? defaultEffort : ''
+        currentEffort = lowestDeclaredEffort(model)
       }
       if (!currentEffort) {
         const withoutSelection = Object.assign({}, selection)
@@ -365,7 +418,7 @@ window.__ModuleLoader__.load({
       }
       const chosen = downgradeEffort(levels, currentEffort)
       if (chosen) {
-        const requestId = isDeepSeekModel(selection, model) ? effortKind(chosen) : effortRequestId(model, chosen)
+        const requestId = effortRequestId(model, chosen)
         return selectionWithId(selection, requestId)
       }
       const withoutEffort = Object.assign({}, selection)
@@ -379,8 +432,43 @@ window.__ModuleLoader__.load({
 
     function effortRequestId(model, id) {
       const declared = declaredEfforts(model)
-      const match = declared && declared.find(function (entry) { return sameEffort(entry.id, id) })
-      return match ? match.id : id
+      const match = declared && (declared.find(function (entry) { return entry.id === id })
+        || declared.find(function (entry) { return sameEffort(entry.id, id) }))
+      return match ? match.id : ''
+    }
+
+    // An explicit request may include an adapter's "off" level even though
+    // the picker hides it. Preserve the adapter's exact wire ID.
+    function supportedEffortId(model, id) {
+      const wanted = text(id)
+      const efforts = model && model.reasoning && model.reasoning.efforts
+      if (!wanted || wanted.length > 128 || !Array.isArray(efforts)) return ''
+      const valid = efforts.filter(function (entry) {
+        return entry && text(entry.id) && text(entry.id).length <= 128
+      })
+      const match = valid.find(function (entry) { return entry.id === wanted })
+        || valid.find(function (entry) {
+          return sameEffort(entry.id, wanted)
+            || (effortIsOff(entry.id) && effortIsOff(wanted) && entry.id.toLowerCase() === wanted.toLowerCase())
+        })
+      return match ? match.id : ''
+    }
+
+    function unsupportedEffort(error) {
+      if (!error) return false
+      if (error.code === 'UNSUPPORTED_REASONING_EFFORT') return true
+      return /does not support reasoning effort|unsupported[ _-]reasoning[ _-]effort/i.test(text(error.message))
+    }
+
+    // The host may refresh adapter metadata after the browser catalog was loaded.
+    // Retry only an explicit effort rejection, then let the adapter choose its default.
+    function lowerEffortCandidates(model, selection, requested) {
+      const ceiling = effortRank(requested)
+      if (ceiling === null) return []
+      return policyLevels(selection, model).filter(function (id) {
+        const rank = effortRank(id)
+        return rank !== null && rank < ceiling
+      }).sort(function (a, b) { return effortRank(b) - effortRank(a) })
     }
 
     // Use the current host selection as the only source for a model switch.
@@ -396,24 +484,50 @@ window.__ModuleLoader__.load({
         const descriptor = Object.getOwnPropertyDescriptor(directory, 'select')
         const record = { directory: weak ? new WeakRef(directory) : { deref: function () { return directory } }, revision: 0 }
         function selectWithEffort(selection) {
-          record.revision++
+          const revision = ++record.revision
           if (!active || !selection) return original.apply(directory, arguments)
           let snapshot
           try { snapshot = directory.store.getSnapshot() } catch (_) { return original.apply(directory, arguments) }
           const previous = snapshot && snapshot.current
-          const previousModel = catalogModel(snapshot, previous)
           const targetModel = catalogModel(snapshot, selection)
+          const explicitEffort = supportedEffortId(targetModel, selection.reasoningEffort)
           const args = Array.prototype.slice.call(arguments)
-          if (previous && !sameModel(previous, selection) && targetModel) {
-            let currentEffort = previous.reasoningEffort
-            if (currentEffort === undefined || currentEffort === null || currentEffort === '') {
-              currentEffort = previousModel && previousModel.reasoning && previousModel.reasoning.defaultEffort
-            }
-            args[0] = selectionWithEffort(selection, targetModel, currentEffort)
-          } else if (targetModel && selection.reasoningEffort !== undefined
-            && !allowedEffort(selection, targetModel, selection.reasoningEffort)) {
-            const fallback = previous && previous.reasoningEffort
-            args[0] = selectionWithEffort(selection, targetModel, fallback)
+          if (explicitEffort) {
+            args[0] = selectionWithId(selection, explicitEffort)
+          } else if (previous && !sameModel(previous, selection) && targetModel) {
+            args[0] = selectionWithEffort(selection, targetModel, previous.reasoningEffort)
+          } else if (!previous && targetModel) {
+            args[0] = selectionWithEffort(selection, targetModel, '')
+          } else if (targetModel && selection.reasoningEffort !== undefined) {
+            args[0] = allowedEffort(selection, targetModel, selection.reasoningEffort)
+              ? selectionWithId(selection, effortRequestId(targetModel, selection.reasoningEffort))
+              : selectionWithEffort(selection, targetModel, selection.reasoningEffort)
+          }
+          // Preserve an explicit effort choice for the current model. Only model
+          // switches may downgrade automatically; a rejected manual choice must surface.
+          if (targetModel && args[0].reasoningEffort && !explicitEffort && !sameModel(previous, selection)) {
+            const requested = args[0].reasoningEffort
+            const attempts = [args[0]].concat(lowerEffortCandidates(targetModel, args[0], requested).map(function (id) {
+              return selectionWithId(args[0], id)
+            }))
+            const withoutEffort = Object.assign({}, args[0])
+            delete withoutEffort.reasoningEffort
+            attempts.push(withoutEffort)
+            return (async function () {
+              for (let i = 0; i < attempts.length; i++) {
+                args[0] = attempts[i]
+                try {
+                  const result = await original.apply(directory, args)
+                  if (result && !result.ok && unsupportedEffort(result.error)
+                    && i + 1 < attempts.length && active && record.revision === revision) continue
+                  return result
+                } catch (error) {
+                  if (unsupportedEffort(error) && i + 1 < attempts.length
+                    && active && record.revision === revision) continue
+                  throw error
+                }
+              }
+            })()
           }
           return original.apply(directory, args)
         }
@@ -453,10 +567,16 @@ window.__ModuleLoader__.load({
     }
 
     // Hide the native row only while the replacement is mounted.
-    function hideNativeEffortRow(replacement, getLabel) {
+    function hideNativeEffortRow(replacement, getLabel, onAvailability) {
       const menu = replacement && replacement.closest('[data-model-menu]')
       if (!menu) return function () {}
       let hidden = null
+      let available = false
+      function notify(value) {
+        if (available === value) return
+        available = value
+        if (typeof onAvailability === 'function') onAvailability(value)
+      }
       function restore() {
         if (!hidden) return
         const row = hidden.row
@@ -479,16 +599,18 @@ window.__ModuleLoader__.load({
         let label = ''
         try { label = typeof getLabel === 'function' ? getLabel() : getLabel } catch (_) {}
         const rows = Array.from(menu.querySelectorAll('button[role="menuitem"]:not([data-model-menu-pane])'))
-        const row = label && rows.find(function (item) {
+        const matches = label ? rows.filter(function (item) {
           return item.firstElementChild && text(item.firstElementChild.textContent) === label
-        })
+        }) : []
+        const row = onAvailability ? (matches.length === 1 ? matches[0] : null) : matches[0]
         if (hidden && hidden.row !== row) restore()
-        if (!row) return
+        if (!row) { notify(false); return }
         if (!hidden) {
           hidden = { row: row, marker: row.getAttribute('data-dsh-model-info-excluded-option'), disabled: row.disabled }
           row.setAttribute('data-dsh-model-info-excluded-option', '')
         }
         if (!row.disabled) row.disabled = true
+        notify(true)
       }
       refresh()
       const observer = typeof MutationObserver === 'function' ? new MutationObserver(refresh) : null
@@ -503,15 +625,13 @@ window.__ModuleLoader__.load({
     }
 
     function policyLevels(selection, model) {
-      if (isDeepSeekModel(selection, model)) return ['low', 'high', 'max']
       const declared = declaredEfforts(model)
-      if (declared !== null) return declared.map(function (entry) { return entry.id })
-      return ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+      return declared ? declared.map(function (entry) { return entry.id }) : []
     }
 
     function levelName(id, model) {
-      const declared = declaredEfforts(model)
-      const entry = declared && declared.find(function (item) { return sameEffort(item.id, id) })
+      const declared = model && model.reasoning && model.reasoning.efforts
+      const entry = Array.isArray(declared) && declared.find(function (item) { return item && sameEffort(item.id, id) })
       if (entry && text(entry.name)) return text(entry.name)
       const kind = effortKind(id)
       return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : text(id)
@@ -525,6 +645,8 @@ window.__ModuleLoader__.load({
 
     function effectivePolicyEffort(state) {
       const context = modelEffortContext(state)
+      const explicit = supportedEffortId(context.model, context.selection && context.selection.reasoningEffort)
+      if (explicit) return explicit
       if (!context.levels.length) return ''
       const declared = declaredEfforts(context.model)
       const current = context.selection.reasoningEffort
@@ -541,18 +663,238 @@ window.__ModuleLoader__.load({
 
     function effortApplication(state, wanted) {
       const context = modelEffortContext(state)
-      if (isDeepSeekModel(context.selection, context.model)) {
-        return allowedEffort(context.selection, context.model, wanted) ? effortKind(wanted) : ''
+      if (!context.selection || !context.model) return ''
+      return effortRequestId(context.model, wanted)
+    }
+
+    const PICKER_KEY = 'dsh-model-info-picker'
+
+    function pickerGroups(state, accountName) {
+      if (!state || !Array.isArray(state.groups)) return []
+      const priority = function (id) { return id === 'deepseek-account' ? 0 : id === 'deepseek-official' ? 1 : 2 }
+      return state.groups.filter(function (group) {
+        return group && typeof group.id === 'string' && Array.isArray(group.models) && group.models.length
+      }).map(function (group) {
+        return group.id === 'deepseek-account' && accountName ? Object.assign({}, group, { name: accountName }) : group
+      }).sort(function (a, b) { return priority(a.id) - priority(b.id) })
+    }
+
+    function pickerMatches(query, values) {
+      const terms = text(query).toLocaleLowerCase().split(/\s+/).filter(Boolean)
+      const haystack = values.map(text).join(' ').toLocaleLowerCase()
+      return terms.every(function (term) { return haystack.indexOf(term) !== -1 })
+    }
+
+    function pickerModels(groups, query, providerId) {
+      const results = []
+      groups.forEach(function (group) {
+        if (providerId !== undefined && group.id !== providerId) return
+        group.models.forEach(function (model) {
+          if (!model || typeof model.id !== 'string') return
+          const fields = [displayModelName(model), model.id]
+          if (providerId === undefined) fields.push(displayProviderName(group), group.id)
+          if (pickerMatches(query, fields)) results.push({ group: group, model: model })
+        })
+      })
+      return results
+    }
+
+    function ModelPickerItem(props) {
+      const state = useDirectoryState(props.directory)
+      const row = React.useRef(null)
+      const readyPair = React.useState(false)
+      const ready = readyPair[0]
+      const setReady = readyPair[1]
+      React.useLayoutEffect(function () {
+        return hideNativeEffortRow(row.current, props.nativeModelMenuLabel, setReady)
+      }, [props.nativeModelMenuLabel])
+      const current = state && state.current
+      const group = current && pickerGroups(state, props.accountProviderName).find(function (entry) { return entry.id === current.provider })
+      const model = group && group.models.find(function (entry) { return entry.id === current.model })
+      const value = model ? [displayProviderName(group), displayModelNameForProvider(model, group)].filter(Boolean).join(SEPARATOR) : ''
+      return React.createElement('button', {
+        ref: row, type: 'button', role: 'menuitem', hidden: !ready,
+        disabled: props.locked || !ready, 'data-model-menu-pane': PICKER_KEY,
+        'data-dsh-model-info-model-entry': '', className: 'dsh-model-info-menu-item',
+        onClick: function () { props.openPane({ key: PICKER_KEY, title: messageFor(props.translate, 'model') }) },
+      }, React.createElement('span', null, messageFor(props.translate, 'model')),
+      React.createElement('span', { className: 'dsh-mi-menu-value', title: value },
+        React.createElement('span', { className: 'dsh-mi-menu-text' }, value),
+        React.createElement('span', { className: 'dsh-mi-menu-chevron', 'aria-hidden': true }, '›')))
+    }
+
+    function ModelPickerPane(props) {
+      const state = useDirectoryState(props.directory)
+      const groups = pickerGroups(state, props.accountProviderName)
+      const current = state && state.current
+      const providerPair = React.useState(function () { return current && current.provider })
+      const providerId = providerPair[0]
+      const setProvider = providerPair[1]
+      const globalPair = React.useState('')
+      const globalQuery = globalPair[0]
+      const setGlobal = globalPair[1]
+      const localPair = React.useState('')
+      const localQuery = localPair[0]
+      const setLocal = localPair[1]
+      const pagePair = React.useState('providers')
+      const page = pagePair[0]
+      const setPage = pagePair[1]
+      const savingPair = React.useState(false)
+      const saving = savingPair[0]
+      const setSaving = savingPair[1]
+      const root = React.useRef(null)
+      const focusIntent = React.useRef('')
+      const mounted = React.useRef(true)
+      const inFlight = React.useRef(false)
+      React.useLayoutEffect(function () {
+        mounted.current = true
+        return function () { mounted.current = false }
+      }, [])
+      const group = groups.find(function (entry) { return entry.id === providerId }) || groups[0]
+      const searching = !!text(globalQuery)
+      const results = pickerModels(groups, searching ? globalQuery : localQuery, searching ? undefined : group && group.id)
+      const busy = !!(props.locked || saving || (state && state.pending))
+      React.useLayoutEffect(function () {
+        if (!focusIntent.current || !root.current) return
+        const selector = focusIntent.current === 'providers' ? '[data-picker-provider-current]' : '[data-picker-local]'
+        const target = root.current.querySelector(selector)
+        if (target && target.getClientRects().length) target.focus()
+        focusIntent.current = ''
+      }, [page, providerId])
+      const narrow = function () {
+        const columns = root.current && root.current.querySelector('.dsh-mi-columns')
+        return !!(columns && columns.clientWidth <= 520)
       }
-      if (declaredEfforts(context.model) === null) {
-        return allowedEffort(context.selection, context.model, wanted) ? wanted : ''
+      React.useLayoutEffect(function () {
+        const selected = root.current && root.current.querySelector('[data-picker-provider-current]')
+        if (selected && selected.getClientRects().length && typeof selected.scrollIntoView === 'function') {
+          selected.scrollIntoView({ block: 'nearest' })
+        }
+      }, [group && group.id, page, searching])
+      const chooseProvider = function (id) {
+        setProvider(id)
+        setGlobal('')
+        setLocal('')
+        if (narrow()) focusIntent.current = 'models'
+        setPage('models')
       }
-      const reasoning = context.model && context.model.reasoning
-      const efforts = reasoning && Array.isArray(reasoning.efforts) ? reasoning.efforts : []
-      const available = efforts.map(function (entry) { return entry && text(entry.id) })
-        .filter(function (id) { return allowedEffort(context.selection, context.model, id) })
-      const matching = available.find(function (id) { return sameEffort(id, wanted) })
-      return matching || ''
+      const back = function () {
+        focusIntent.current = 'providers'
+        setGlobal('')
+        setLocal('')
+        setPage('providers')
+      }
+      const chooseModel = function (entry) {
+        if (busy || inFlight.current || !props.directoryController || typeof props.directoryController.select !== 'function') return
+        if (current && current.provider === entry.group.id && current.model === entry.model.id) { props.dismiss(); return }
+        inFlight.current = true
+        setSaving(true)
+        let result
+        try { result = props.directoryController.select({ provider: entry.group.id, model: entry.model.id }) }
+        catch (error) { result = Promise.reject(error) }
+        Promise.resolve(result).then(function (outcome) {
+          if (!mounted.current) return
+          if (outcome && outcome.ok) props.dismiss()
+          else props.reportFailure(outcome && outcome.error ? outcome.error.message : messageFor(props.translate, 'selectFailed'))
+        }).catch(function (error) {
+          if (mounted.current) props.reportFailure(error && error.message ? error.message : messageFor(props.translate, 'selectFailed'))
+        }).finally(function () {
+          inFlight.current = false
+          if (mounted.current) setSaving(false)
+        })
+      }
+      const retry = function () {
+        if (!props.directoryController || typeof props.directoryController.load !== 'function') return
+        try { Promise.resolve(props.directoryController.load()).catch(function () {}) } catch (_) {}
+      }
+      const onKeyDown = function (event) {
+        if (event.nativeEvent && event.nativeEvent.isComposing) { event.stopPropagation(); return }
+        if (event.key === 'Tab') { event.stopPropagation(); return }
+        const target = event.target
+        if (event.key === 'Escape') {
+          if (target && target.hasAttribute('data-picker-global') && globalQuery) {
+            event.preventDefault(); event.stopPropagation(); setGlobal(''); setPage('providers'); return
+          }
+          if (target && target.hasAttribute('data-picker-local') && localQuery) {
+            event.preventDefault(); event.stopPropagation(); setLocal(''); return
+          }
+          if (narrow() && page === 'models') { event.preventDefault(); event.stopPropagation(); back() }
+          return
+        }
+        if (event.key === 'Enter' && target && (target.hasAttribute('data-picker-global') || target.hasAttribute('data-picker-local'))) {
+          event.preventDefault(); event.stopPropagation()
+          if ((searching || text(localQuery)) && results.length) chooseModel(results[0])
+          return
+        }
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        event.preventDefault(); event.stopPropagation()
+        const section = target && target.closest('[data-picker-section]')
+        const scope = section || (searching && root.current && root.current.querySelector('.dsh-mi-models')) || root.current
+        if (!scope) return
+        const rows = Array.from(scope.querySelectorAll('[data-picker-row]:not([disabled])')).filter(function (row) {
+          return row.getClientRects().length
+        })
+        if (!rows.length) return
+        const index = rows.indexOf(target)
+        const next = index < 0 ? (event.key === 'ArrowDown' ? 0 : rows.length - 1)
+          : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
+        rows[next].focus()
+      }
+      const providerRows = groups.filter(function (entry) {
+        return !searching || results.some(function (result) { return result.group.id === entry.id })
+      }).map(function (entry) {
+        const active = !!group && group.id === entry.id
+        const selected = !!current && current.provider === entry.id
+        return React.createElement('button', {
+          key: entry.id, type: 'button', className: 'dsh-mi-row', 'data-picker-row': '',
+          'data-picker-provider-current': active ? '' : undefined, 'aria-pressed': active,
+          onClick: function () { chooseProvider(entry.id) },
+          title: displayProviderName(entry),
+        }, React.createElement('span', null, displayProviderName(entry)),
+        React.createElement('span', { className: 'dsh-mi-secondary' },
+          selected ? React.createElement('span', { title: messageFor(props.translate, 'currentProvider'), 'aria-label': messageFor(props.translate, 'currentProvider') }, '● ') : null,
+          entry.models.length))
+      })
+      const modelRows = results.map(function (entry) {
+        const selected = !!current && current.provider === entry.group.id && current.model === entry.model.id
+        return React.createElement('button', {
+          key: JSON.stringify([entry.group.id, entry.model.id]), type: 'button', className: 'dsh-mi-row',
+          'data-picker-row': '', 'aria-pressed': selected, disabled: busy,
+          title: displayModelName(entry.model) + SEPARATOR + displayProviderName(entry.group),
+          onClick: function () { chooseModel(entry) },
+        }, React.createElement('span', null,
+          React.createElement(ModelCatalogLabel, {
+            model: entry.model, displayName: displayModelNameForProvider(entry.model, entry.group),
+            resolveBadgeText: props.resolveBadgeText,
+          }),
+          searching ? React.createElement('span', { className: 'dsh-mi-secondary' }, ' · ' + displayProviderName(entry.group)) : null),
+        selected ? React.createElement('span', { 'aria-label': messageFor(props.translate, 'selected') }, '✓') : null)
+      })
+      const status = !state || state.status === 'loading' || state.status === 'idle' ? messageFor(props.translate, 'loading')
+        : !groups.length ? messageFor(props.translate, 'noModels') : !results.length ? messageFor(props.translate, 'noMatches') : ''
+      return React.createElement('div', {
+        ref: root, 'data-dsh-model-info-picker': '', className: 'dsh-mi-picker', onKeyDown: onKeyDown,
+      }, React.createElement('input', {
+        type: 'search', 'data-picker-global': '', 'aria-label': messageFor(props.translate, 'searchAll'),
+        placeholder: messageFor(props.translate, 'searchAll'), value: globalQuery,
+        onChange: function (event) { const value = event.target.value; setGlobal(value); setLocal(''); setPage(text(value) ? 'models' : 'providers') },
+      }), React.createElement('div', { className: 'dsh-mi-columns', 'data-page': page },
+        React.createElement('div', { className: 'dsh-mi-providers', 'data-picker-section': '' },
+          React.createElement('div', { className: 'dsh-mi-heading' }, messageFor(props.translate, 'providers')), providerRows),
+        React.createElement('div', { className: 'dsh-mi-models', 'data-picker-section': '' },
+          React.createElement('button', { type: 'button', className: 'dsh-mi-row dsh-mi-back', onClick: back }, '‹ ' + messageFor(props.translate, 'backProviders')),
+          !searching && group ? React.createElement('div', { className: 'dsh-mi-heading' }, displayProviderName(group)) : null,
+          !searching && group ? React.createElement('input', {
+            type: 'search', 'data-picker-local': '', 'aria-label': messageFor(props.translate, 'searchProvider'),
+            placeholder: messageFor(props.translate, 'searchProvider'), value: localQuery,
+            onChange: function (event) { setLocal(event.target.value) },
+          }) : null,
+          status ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' }, status) : null,
+          modelRows)),
+      state && state.error && state.status === 'error' || state && Array.isArray(state.failures) && state.failures.length
+        ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' },
+          state.error || state.failures.map(function (failure) { return failure.name || failure.id }).join(', '),
+          React.createElement('button', { type: 'button', className: 'dsh-mi-row', onClick: retry }, messageFor(props.translate, 'retry'))) : null)
     }
 
     function EffortMenuItem(props) {
@@ -567,12 +909,14 @@ window.__ModuleLoader__.load({
       }, [visible, getLabel])
       if (!visible) return null
       return React.createElement('button', {
-        ref: row, type: 'button', role: 'menuitem', disabled: props.locked || !context.levels.length,
+        ref: row, type: 'button', role: 'menuitem', disabled: props.locked,
         'data-model-menu-pane': 'dsh-model-info-effort',
         className: 'dsh-model-info-menu-item',
         onClick: function () { props.openPane({ key: 'dsh-model-info-effort', title: messageFor(props.translate, 'effort') }) },
       }, React.createElement('span', null, messageFor(props.translate, 'effort')),
-      React.createElement('span', null, (levelName(level, modelEffortContext(state).model) || messageFor(props.translate, 'unset')) + ' ›'))
+      React.createElement('span', { className: 'dsh-mi-menu-value' },
+        React.createElement('span', { className: 'dsh-mi-menu-text' }, levelName(level, context.model) || messageFor(props.translate, 'defaultEffort')),
+        React.createElement('span', { className: 'dsh-mi-menu-chevron', 'aria-hidden': true }, '›')))
     }
 
     function EffortMenuPane(props) {
@@ -589,12 +933,13 @@ window.__ModuleLoader__.load({
       }, [])
       const choose = function (level) {
         if (props.locked || saving || !context.selection) return
-        const actual = effortApplication(state, level)
-        if (!actual) {
+        const useDefault = level === ''
+        const actual = useDefault ? '' : effortApplication(state, level)
+        if (!actual && !useDefault) {
           props.reportFailure(messageFor(props.translate, 'unconfigured') + ': ' + levelName(level, context.model))
           return
         }
-        if (sameEffort(actual, selected)) {
+        if (useDefault ? !context.selection.reasoningEffort : sameEffort(actual, selected)) {
           props.dismiss()
           return
         }
@@ -604,7 +949,9 @@ window.__ModuleLoader__.load({
         }
         setSaving(true)
         let result
-        try { result = props.directoryController.select(selectionWithId(context.selection, actual)) }
+        const selection = useDefault ? Object.assign({}, context.selection) : selectionWithId(context.selection, actual)
+        if (useDefault) delete selection.reasoningEffort
+        try { result = props.directoryController.select(selection) }
         catch (error) { result = Promise.reject(error) }
         const revision = props.getEffortRevision ? props.getEffortRevision() : 0
         const isCurrent = function () {
@@ -613,24 +960,31 @@ window.__ModuleLoader__.load({
         Promise.resolve(result).then(function (outcome) {
           if (!isCurrent()) return
           if (!outcome || !outcome.ok) {
-            props.reportFailure(outcome && outcome.error ? outcome.error.message : messageFor(props.translate, 'saveFailed'))
+            const error = outcome && outcome.error
+            props.reportFailure(unsupportedEffort(error)
+              ? messageFor(props.translate, 'unconfigured') + ': ' + levelName(level, context.model)
+              : error && error.message ? error.message : messageFor(props.translate, 'saveFailed'))
             return
           }
           props.dismiss()
         }).catch(function (error) {
-          if (isCurrent()) props.reportFailure(error && error.message ? error.message : messageFor(props.translate, 'saveFailed'))
+          if (isCurrent()) props.reportFailure(unsupportedEffort(error)
+            ? messageFor(props.translate, 'unconfigured') + ': ' + levelName(level, context.model)
+            : error && error.message ? error.message : messageFor(props.translate, 'saveFailed'))
         }).finally(function () {
           if (mounted.current) setSaving(false)
         })
       }
-      const rows = context.levels.map(function (level) {
-        const unavailable = !effortApplication(state, level)
+      const levels = context.levels.length ? context.levels : ['']
+      const rows = levels.map(function (level) {
+        const unavailable = level !== '' && !effortApplication(state, level)
         return React.createElement('button', {
-          key: level, type: 'button', role: 'menuitemradio', 'aria-checked': sameEffort(selected, level),
+          key: level || 'provider-default', type: 'button', role: 'menuitemradio',
+          'aria-checked': level ? sameEffort(selected, level) : !context.selection || !context.selection.reasoningEffort,
           disabled: props.locked || saving || unavailable,
           title: unavailable ? messageFor(props.translate, 'unavailable') : undefined,
           className: 'dsh-model-info-effort-option', onClick: function () { choose(level) },
-        }, levelName(level, context.model))
+        }, level ? levelName(level, context.model) : messageFor(props.translate, 'defaultEffort'))
       })
       return React.createElement('div', { 'data-dsh-model-info-effort-pane': '' }, rows)
     }
@@ -638,6 +992,15 @@ window.__ModuleLoader__.load({
     function displayModelName(model) {
       if (!model || typeof model !== 'object') return ''
       return text(model.name) || text(model.display_name) || text(model.displayName) || text(model.id)
+    }
+
+    function displayModelNameForProvider(model, provider) {
+      const name = displayModelName(model)
+      const prefix = displayProviderName(provider) + SEPARATOR
+      if (prefix !== SEPARATOR && name.slice(0, prefix.length).toLocaleLowerCase() === prefix.toLocaleLowerCase()) {
+        return text(name.slice(prefix.length)) || name
+      }
+      return name
     }
 
     function displayLocalizedText(value) {
@@ -678,7 +1041,7 @@ window.__ModuleLoader__.load({
       const modelId = model && model.id !== undefined ? model.id : ''
       const parts = {
         provider: displayProviderName(provider),
-        model: displayModelName(model),
+        model: displayModelNameForProvider(model, provider),
         date: extractSnapshotDate(model),
         reasoning: resolveReasoningLevel(model, state, providerId, modelId),
       }
@@ -745,7 +1108,7 @@ window.__ModuleLoader__.load({
 
     function ModelCatalogLabel(props) {
       const model = props && props.model
-      const name = displayModelName(model)
+      const name = text(props && props.displayName) || displayModelName(model)
       const badge = displayModelBadge(model, props && props.resolveBadgeText)
       const tone = displayModelBadgeTone(model)
       if (!name && !badge) return null
@@ -854,7 +1217,7 @@ window.__ModuleLoader__.load({
       if (chosenLevel) {
         info.parts.reasoning = levelName(chosenLevel, props.model)
       } else if (stateMatches) {
-        info.parts.reasoning = messageFor(props.translate, 'unset')
+        info.parts.reasoning = messageFor(props.translate, 'defaultEffort')
       }
       if (!info.text) return null
       const actualLevel = stateMatches && props.model && props.model.reasoning
@@ -935,8 +1298,19 @@ window.__ModuleLoader__.load({
         if (!ctx.locale || typeof ctx.locale.bind !== 'function') return ''
         return ctx.locale.bind('model')('menu.effort')
       }
+      const nativeModelMenuLabel = function () {
+        if (!ctx.locale || typeof ctx.locale.bind !== 'function') return ''
+        return ctx.locale.bind('model')('menu.model')
+      }
+      let accountProviderName = ''
+      try {
+        if (ctx.locale && typeof ctx.locale.bind === 'function') accountProviderName = ctx.locale.bind('model')('provider.account')
+      } catch (_) {}
       function sessionFace(sessionId) {
-        const face = { translate: function (key) { return translateMessage(ctx.locale, key) } }
+        const face = {
+          translate: function (key) { return translateMessage(ctx.locale, key) },
+          resolveBadgeText: resolveBadgeText, accountProviderName: accountProviderName,
+        }
         try {
           const directory = ctx.modelDirectories.directoryFor(sessionId)
           effortSwitcher.attach(directory)
@@ -973,8 +1347,29 @@ window.__ModuleLoader__.load({
           } catch (error) {
             try { console.warn('[dsh-model-info] 推理菜单入口注册失败：', error) } catch (_) {}
           }
+          let removePickerPane
+          let removePickerItem
+          try {
+            removePickerPane = ctx.slots.register({
+              name: 'conversation.input.model.pane', key: PICKER_KEY, inject: sessionFace,
+            }, ModelPickerPane)
+            removePickerItem = ctx.slots.inject('conversation.input.model.options', function () {
+              return ctx.slots.register({
+                name: 'conversation.input.model.options', id: 'dsh-model-info.picker', order: -101,
+                inject: function (sessionId) {
+                  return Object.assign(sessionFace(sessionId), { nativeModelMenuLabel: nativeModelMenuLabel })
+                },
+              }, ModelPickerItem)
+            })
+          } catch (error) {
+            if (typeof removePickerPane === 'function') removePickerPane()
+            removePickerPane = null
+            try { console.warn('[dsh-model-info] 模型选择器注册失败：', error) } catch (_) {}
+          }
           return function () {
             try {
+              if (typeof removePickerItem === 'function') removePickerItem()
+              if (typeof removePickerPane === 'function') removePickerPane()
               if (typeof removeItem === 'function') removeItem()
             } finally {
               if (typeof removePane === 'function') removePane()
@@ -1014,6 +1409,11 @@ window.__ModuleLoader__.load({
       STYLE_TEXT: STYLE_TEXT,
       translateMessage: translateMessage,
       hideNativeEffortRow: hideNativeEffortRow,
+      pickerGroups: pickerGroups,
+      pickerMatches: pickerMatches,
+      pickerModels: pickerModels,
+      ModelPickerItem: ModelPickerItem,
+      ModelPickerPane: ModelPickerPane,
       createEffortSwitcher: createEffortSwitcher,
       selectionWithEffort: selectionWithEffort,
       downgradeEffort: downgradeEffort,

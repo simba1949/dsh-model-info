@@ -1,7 +1,7 @@
 {
   "name": "dsh-model-info",
-  "version": "0.0.2",
-  "description": "DeepSeek Harness model label with provider, original badge, reasoning level and agent teamwork status.",
+  "version": "0.0.3",
+  "description": "DeepSeek Harness model picker with provider and model catalogs, labels, reasoning and team status.",
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -39,8 +39,8 @@
     "manifestVersion": 1,
     "id": "dsh-model-info",
     "name": "模型信息标签",
-    "version": "0.0.2",
-    "permissions": "读取会话模型目录、选择状态和团队协作投影；提供推理等级菜单，在本机保存会话等级选择",
+    "version": "0.0.3",
+    "permissions": "读取会话模型目录、选择状态和团队协作投影；提供供应商与模型选择及推理等级菜单",
     "client": {
       "platform": "web",
       "inject": [

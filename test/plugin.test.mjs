@@ -204,15 +204,18 @@ test('slot registration is minimal and cleans up', () => {
   assert.deepEqual(injections, [
     'conversation.input.model.pane',
     'conversation.input.model.options',
+    'conversation.input.model.options',
     'conversation.input.model.label',
   ])
-  assert.equal(registrations.length, 3)
+  assert.equal(registrations.length, 5)
   assert.equal(registrations[0].options.key, 'dsh-model-info-effort')
   assert.equal(registrations[1].options.id, 'dsh-model-info.effort')
-  assert.equal(registrations[2].options.name, 'conversation.input.model.label')
-  assert.equal(registrations[2].options.id, 'dsh-model-info')
-  assert.equal(registrations[2].component, api.ModelInfoLabel)
-  const injected = registrations[2].options.inject('session-1')
+  assert.equal(registrations[2].options.key, 'dsh-model-info-picker')
+  assert.equal(registrations[3].options.id, 'dsh-model-info.picker')
+  assert.equal(registrations[4].options.name, 'conversation.input.model.label')
+  assert.equal(registrations[4].options.id, 'dsh-model-info')
+  assert.equal(registrations[4].component, api.ModelInfoLabel)
+  const injected = registrations[4].options.inject('session-1')
   assert.equal(injected.directory, store)
   for (const dispose of slotDisposers) dispose()
   for (const effect of effects) effect.dispose()
@@ -245,12 +248,11 @@ test('registration failure is swallowed so the native selector continues', () =>
   }
 })
 
-test('effort policies respect DeepSeek and declared catalog levels', () => {
-  assert.deepEqual(api.policyLevels({ provider: 'zto', model: 'deepseek-v4' }, { id: 'deepseek-v4' }), ['low', 'high', 'max'])
+test('effort policies use only declared catalog levels', () => {
+  assert.deepEqual(api.policyLevels({ provider: 'zto', model: 'deepseek-v4' }, { id: 'deepseek-v4' }), [])
   const model = { id: 'mini', reasoning: { efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }] } }
   assert.deepEqual(api.policyLevels({ provider: 'zto', model: 'mini' }, model), ['low', 'high'])
-  assert.deepEqual(api.policyLevels({ provider: 'p', model: 'unknown' }, { id: 'unknown' }),
-    ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'])
+  assert.deepEqual(api.policyLevels({ provider: 'p', model: 'unknown' }, { id: 'unknown' }), [])
   assert.equal(api.downgradeEffort(['low', 'high', 'ultra'], 'max'), 'high')
   assert.equal(api.downgradeEffort(['high', 'max'], 'low'), 'high')
 })
@@ -259,9 +261,12 @@ test('switching uses the current actual effort at every step', async () => {
   const model = (id, ids) => ({ id, name: id, reasoning: { efforts: ids.map(id => ({ id })) } })
   let state = {
     current: { provider: 'p', model: 'a', reasoningEffort: 'max' },
-    groups: [{ id: 'p', models: [model('a', ['low', 'high', 'max']), model('b', ['low', 'high'])] }],
+    groups: [{ id: 'p', models: [model('a', ['low', 'high', 'max']), model('b', ['low', 'high', 'max'])] }],
   }
   const select = async selection => {
+    if (selection.model === 'b' && selection.reasoningEffort === 'max') {
+      return { ok: false, error: { code: 'session/model-unavailable', message: 'model b does not support reasoning effort "max"' } }
+    }
     state = { ...state, current: selection }
     return { ok: true }
   }
@@ -502,9 +507,9 @@ test('failed options registration releases the pane and keeps the label availabl
     })
     assert.ok(registered.includes('conversation.input.model.pane'))
     assert.ok(registered.includes('conversation.input.model.label'))
-    assert.equal(warnings.length, 1)
+    assert.equal(warnings.length, 2)
     removePane()
-    assert.deepEqual(removed, ['conversation.input.model.pane'])
+    assert.deepEqual(removed, ['conversation.input.model.pane', 'conversation.input.model.pane'])
   } finally {
     console.warn = previousWarn
   }
@@ -520,15 +525,15 @@ test('fallback ranks unordered declarations and hides invalid live efforts', () 
   }
 })
 
-test('DeepSeek requests use fixed lowercase IDs while other models retain declared IDs', () => {
+test('requests retain the adapter declared IDs for every provider', () => {
   const model = { id: 'deepseek-v4', reasoning: { efforts: [{ id: 'HIGH' }, { id: 'high-v2' }] } }
   const selection = { provider: 'third-party', model: model.id }
-  assert.equal(api.selectionWithEffort(selection, model, 'high').reasoningEffort, 'high')
+  assert.equal(api.selectionWithEffort(selection, model, 'high').reasoningEffort, 'HIGH')
   const other = { id: 'other', reasoning: { efforts: [{ id: 'HIGH' }] } }
   assert.equal(api.selectionWithEffort({ provider: 'p', model: 'other' }, other, 'high').reasoningEffort, 'HIGH')
 })
 
-test('detached select uses its directory and still preserves effort', async () => {
+test('detached select preserves an explicit supported target effort', async () => {
   const models = ['a', 'b'].map(id => ({ id, reasoning: { efforts: ['low', 'high'].map(id => ({ id })) } }))
   const state = { current: { provider: 'p', model: 'a', reasoningEffort: 'high' }, groups: [{ id: 'p', models }] }
   let received
@@ -545,7 +550,7 @@ test('detached select uses its directory and still preserves effort', async () =
     preserver.attach(directory, 'detached')
     const select = directory.select
     await select({ provider: 'p', model: 'b', reasoningEffort: 'low' })
-    assert.equal(received.reasoningEffort, 'high')
+    assert.equal(received.reasoningEffort, 'low')
   } finally { preserver.dispose() }
 })
 

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { runInThisContext } from 'node:vm'
 import test from 'node:test'
 
-test('host slots apply fixed DeepSeek efforts even with incomplete catalog declarations', async () => {
+test('host slots apply only catalog effort IDs', async () => {
   const clientPath = fileURLToPath(new URL('../client.js', import.meta.url))
   let entry
   const react = {
@@ -24,7 +24,7 @@ test('host slots apply fixed DeepSeek efforts even with incomplete catalog decla
   const slots = new Map()
   const disposers = []
   const effects = []
-  const model = { id: 'deepseek-v4', reasoning: { efforts: [{ id: 'low' }, { id: 'medium' }] } }
+  const model = { id: 'deepseek-v4', reasoning: { efforts: [{ id: 'low' }, { id: 'high' }, { id: 'max' }] } }
   const other = { id: 'other', reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } }
   let state = {
     current: { provider: 'third-party', model: 'other', reasoningEffort: 'high' },
@@ -33,6 +33,10 @@ test('host slots apply fixed DeepSeek efforts even with incomplete catalog decla
   const directory = {
     store: { getSnapshot: () => state, subscribe: () => () => {} },
     async select(selection) {
+      const selected = [model, other].find(entry => entry.id === selection.model)
+      if (selection.reasoningEffort !== undefined) {
+        assert.ok(selected.reasoning.efforts.some(level => level.id === selection.reasoningEffort))
+      }
       state = { ...state, current: selection }
       return { ok: true }
     },
@@ -72,11 +76,11 @@ test('host slots apply fixed DeepSeek efforts even with incomplete catalog decla
     assert.equal(state.current.reasoningEffort, 'high')
     model.reasoning.efforts = [{ id: 'HIGH' }, { id: 'high-v2' }, { id: 'MAX' }]
     await directory.select({ provider: 'third-party', model: 'deepseek-v4' })
-    assert.equal(state.current.reasoningEffort, 'high')
+    assert.equal(state.current.reasoningEffort, 'HIGH')
     const updatedTree = pane.component({ ...props, dismiss() {}, reportFailure: assert.fail })
     updatedTree.children[0][2].props.onClick()
     await new Promise(resolve => setImmediate(resolve))
-    assert.equal(state.current.reasoningEffort, 'max')
+    assert.equal(state.current.reasoningEffort, 'MAX')
   } finally {
     for (const dispose of disposers.reverse()) dispose()
     for (const dispose of effects.reverse()) dispose()
