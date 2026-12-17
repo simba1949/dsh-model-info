@@ -2,7 +2,7 @@
 
 ![DeepSeek Max 模型标签与团队协作图标](./deepseek-max.png)
 
-DeepSeek Harness 模型标签与推理等级插件，版本 `0.0.1`。
+DeepSeek Harness 模型标签与推理等级插件，版本 `0.0.2`。
 
 - 输入框显示供应商、原生徽标、模型名、可用日期和推理等级，末尾显示团队协作状态图标。
 - DeepSeek 模型显示 `low / high / max`。其他模型优先显示目录声明的等级，未声明时显示 `low / medium / high / xhigh / max / ultra`。关闭等级隐藏。
