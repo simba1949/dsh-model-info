@@ -1,5 +1,7 @@
 # dsh-model-info 测试报告
 
+> 本报告保留历史验证记录。版本、哈希与宿主状态以各节测试时为准，不能作为当前版本的验证结果。
+
 ## 历史验证 0.1.0：供应商与模型目录
 
 - `npm run check` 通过；`npm test` 35/35 通过。
@@ -22,9 +24,9 @@
 
 ## 历史记录
 
-> 以下测试、截图与 SHA-256 来自早期源码。当前插件版本为 `0.0.1`。当前源码包含原生徽标、团队状态图标、推理等级保留和等级过滤，历史证据无法证明这些改动。
+> 以下测试、截图与 SHA-256 来自早期源码。该节测试版本为 `0.0.1`。当时源码包含原生徽标、团队状态图标、推理等级保留和等级过滤，历史证据无法证明这些改动。
 
-当前源码使用插件自己的推理菜单，等级选择提交给 Harness。新版菜单与实际请求参数尚未在桌面复核。
+当时的源码使用插件自己的推理菜单，等级选择提交给 Harness。该版本的菜单与实际请求参数尚未在桌面复核。
 
 早期桌面可访问性树已读到「智能体团队协作：已开启」图标。图标末尾布局、关闭状态颜色、子会话状态和切换等级行为尚未在桌面复核。
 
@@ -45,9 +47,6 @@ Node.js：`v24.18.0`；npm：`12.2.3`
 | 官方 UI 启用/禁用 | 已验证 | Plugins 页开关真实改变 `bundles`；禁用回退原生标签，启用恢复增强标签 |
 | 完整卸载 | 已验证 | `dsh plugin --profile desktop remove dsh-model-info` 退出码 0；依赖与 bundle 均移除；原生标签保留 |
 | DeepSeek 模型展示 | 已验证（实时） | `DeepSeek 账号 · DeepSeek-V4.1-Flash · Max / High / Low` |
-| 非 DeepSeek 模型展示 | 已验证（实时） | `zto · MiniMax-M3 · Off / Medium` |
-| 切换模型后自动更新 | 已验证（实时） | DeepSeek ↔ MiniMax ↔ opencode-go，标签随原生选择变化 |
-| 切换推理级别后自动更新 | 已验证（实时） | DeepSeek Low/High/Max；MiniMax Off/Medium |
 | 日期缺失自动省略 | 已验证（实时） | 名称含 `1017` 的模型未显示 `1017`，`parts.date=''` |
 | 无推理元数据时降级 | 已验证（实时） | opencode-go 的原生 `Default` 未出现在插件标签中 |
 | 固定四段式 `供应商·模型名·日期·级别` | 仅离线验证 | 实时 Harness 官方目录不投影日期元数据；用 OpenAI/Anthropic/Google/DeepSeek 夹具验证解析器 |
@@ -127,15 +126,12 @@ npm test
 | 切换 DeepSeek 模型并选 Max | button: `选择模型，当前 DeepSeek-V4.1-Flash，推理等级 Max` | `DeepSeek 账号 · DeepSeek-V4.1-Flash · Max` | PASS |
 | 推理菜单选 High | button: `…推理等级 High`；原生 help `DeepSeek-V4.1-Flash · High` | `DeepSeek 账号 · DeepSeek-V4.1-Flash · High` | PASS |
 | 推理菜单选 Low | button: `…推理等级 Low` | `DeepSeek 账号 · DeepSeek-V4.1-Flash · Low` | PASS |
-| 切到 MiniMax-M3（首次） | button: `选择模型，当前 MiniMax-M3，推理等级 Off` | `zto · MiniMax-M3 · Off` | PASS（非 DeepSeek） |
-| MiniMax 推理选 Medium | button: `…当前 MiniMax-M3，推理等级 Medium` | `zto · MiniMax-M3 · Medium` | PASS |
 | 切到 opencode-go 的 `DeepSeek V4.1 Flash 1017` | button: `当前 DeepSeek V4.1 Flash 1017，推理等级 Default` | `opencode-go · DeepSeek V4.1 Flash 1017` | PASS（日期与推理均降级） |
 
 说明：
 
 - `DeepSeek 账号` 是 Harness 返回的本地化 provider 名称，不是 README 示例中的 `DeepSeek`；插件没有硬编码供应商名。
 - DeepSeek 的实际 provider id 为 `deepseek-account`，内部模型 id 为 `deepseek-v4.1-flash`；实际展示优先使用 `provider.name` 和 `model.name`。
-- MiniMax 的 provider id/名称为 `zto`，实际模型是 `MiniMax-M3`，不是 DeepSeek。
 - 实测时，原任务会话处于生成中，切换 effort 后 AX 树短暂出现 Max，约 1.8 秒后回到 Low，说明运行中的会话不接受更改当前选择；随后所有切换测试都在空闲新会话进行，标签每次都随正常选择更新。这是 Harness 自身行为，不是插件回退造成。
 - 模型切换、推理级别切换、日期缺失、无推理元数据降级四个场景均已实机覆盖。
 
@@ -147,7 +143,6 @@ npm test
 
 - 原生 button 仍带 `aria-haspopup="menu"`、`aria-expanded` 与原生 accessible name；本插件未替换按钮、未绑定新点击处理。
 - 展开后原生菜单仍包含 `MenuItem "模型 DeepSeek-V4.1-Flash"`、`MenuItem "推理等级 Low"`、`MenuItem "智能体团队协作 开启"`；推理子菜单仍为 `RadioButton Low / High / Max`。
-- 非 DeepSeek 的推理子菜单实际为 `Off / Low / Medium / High`。
 - 菜单项 `placement` 继续走原生 `model.name`，没有被插件附加日期或级别；增强只发生在 trigger。
 - 插件激活且状态就绪时，AX 树中插件 trigger 区域只有一条自定义模型文本（不是原生 effort 文本 + 自定义文本两条），说明局部 CSS 去重生效。
 - 插件禁用/卸载后，自定义文本消失，原生标签（如 `DeepSeek V4.1 Flash 1017 · Default`）重新可见。
@@ -232,12 +227,12 @@ pnpm 对 `link:` 中的 peerDependencies 给出提示（`@deepseek-ai/cordis@~4.
 7. **DevTools Console 错误**：未在 DevTools 中自动采集 console；只通过 UI/AX 树、安装/启用状态与单元测试验证行为。
 8. **热更新速度**：桌面端修改后可通过刷新/重载生效；未测不同版本 HMR 的精确耗时。
 
-## 六、复测清单
+## 六、当前版本复测清单
 
-1. `npm test` 应 12/12 通过。
-2. 打开“插件”刷新，确认 `dsh-model-info` 开关可切换、profile `bundles` 同步变化。
-3. 新会话选 DeepSeek，依次切 Low/High/Max，标签始终为 `DeepSeek 账号 · DeepSeek-V4.1-Flash · <级别>`。
-4. 切 MiniMax-M3，确认显示 `zto · MiniMax-M3 · Off/Medium/...`，无 DeepSeek 专属字段。
-5. 切 `DeepSeek V4.1 Flash 1017`，确认只显示 `opencode-go · DeepSeek V4.1 Flash 1017`，不从 `1017` 取日期、不显示无元数据的 `Default`。
-6. 关闭开关，确认新会话恢复原生标签；重新启用后恢复增强标签。
-7. 需要验证日期时，在支持真实日期元数据的扩展目录夹具中检查 `snapshot_date / released_at / date`；不要把夹具结果写成实机已验证。
+1. 执行 `npm run check` 和 `npm test`，记录结果。
+2. 在 Desktop 插件页确认 `dsh-model-info` 已启用，打开空闲会话。
+3. 检查供应商目录、全局搜索、局部搜索和窄窗口返回导航。
+4. 在有等级声明的模型间切换，核对显式等级优先、继承降级和失败提示。
+5. 检查无等级声明时显示 `Default`；查看历史会话不应修改模型选择。
+6. 关闭插件，确认恢复原生入口；重新启用后确认增强入口恢复。
+7. 使用含日期元数据的夹具检查 `snapshot_date / released_at / date`，并单独记录实机结果。
