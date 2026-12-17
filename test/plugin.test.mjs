@@ -625,5 +625,5 @@ test('plugin messages use the host locale and fall back safely', () => {
   const chinese = { resolveText: value => value.zh }
   assert.equal(api.translateMessage(english, 'effort'), 'Reasoning effort')
   assert.equal(api.translateMessage(chinese, 'teamOn'), '智能体团队协作：已开启')
-  assert.equal(api.translateMessage({ resolveText() { throw new Error('unavailable') } }, 'unset'), '未设置')
+  assert.equal(api.translateMessage({ resolveText() { throw new Error('unavailable') } }, 'defaultEffort'), 'Default')
 })

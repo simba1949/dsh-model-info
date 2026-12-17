@@ -1,6 +1,6 @@
 # dsh-model-info
 
-DeepSeek Harness 的模型选择与信息展示插件。按供应商浏览模型，在输入框查看当前模型、推理等级和团队协作状态。
+DeepSeek Harness 的模型选择与信息展示插件，当前版本 `0.0.4`。按供应商浏览模型，在输入框查看当前模型、推理等级和团队协作状态。
 
 ![模型标签与团队协作状态](./deepseek-max.png)
 
@@ -50,4 +50,4 @@ npm run check
 npm test
 ```
 
-[测试报告](./test/TEST_REPORT.md)记录历史验证范围与限制。[协作规则](./AGENTS.md)说明编码、提交和版本标签约定。
+[测试报告](./test/TEST_REPORT.md)记录 0.0.4 的验证结果与限制。[协作规则](./AGENTS.md)说明编码、提交和版本标签约定。
