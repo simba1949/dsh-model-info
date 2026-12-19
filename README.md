@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的模型选择与信息展示插件。按供应商浏览模型，在输入框查看当前模型、推理等级和团队协作状态。
 
-![模型标签与团队协作状态](./deepseek-max.png)
+![模型标签与团队协作状态](./assets/deepseek-max.png)
 
 ## 功能
 
@@ -43,6 +43,8 @@ dsh plugin --profile desktop remove dsh-model-info
 - 模型和等级以 Harness 会话目录为准。宿主拒绝继承的等级时，插件依次尝试更低档，最后使用适配器默认值。
 - 若菜单无法识别宿主结构，插件保留原生入口。更新 Harness 后需复核菜单与插槽兼容性。
 - 如果同时启用了 DS Bot，插件源码修改或升级后可能触发其内容指纹校验。请进入 DS Bot 的「设置 → 插件」，找到 `dsh-model-info`，点击「批准」重新授权当前版本，再确认插件已启用。
+
+  ![DS Bot 插件页重新批准 dsh-model-info](./assets/ds-bot-approve.jpg)
 - 若发送后等级变为 Low，检查其他插件是否锁定等级。例如 `dsh-infinite-gen-n` 支持通过 `GEN4_EFFORT=auto` 关闭等级锁定；该变量须在 Desktop 宿主启动时可用。
 
 ## 开发与验证

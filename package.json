@@ -10,11 +10,11 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "assets",
     "client.js",
     "cordis.patch.yml",
     "index.js",
-    "README.md",
-    "deepseek-max.png"
+    "README.md"
   ],
   "scripts": {
     "check": "node --check index.js && node --check client.js",
