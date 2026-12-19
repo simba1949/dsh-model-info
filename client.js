@@ -6,6 +6,8 @@ window.__ModuleLoader__.load({
     const exports = module.exports
     Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' })
     const React = require('react')
+    let createPortal = null
+    try { createPortal = require('react-dom').createPortal } catch (_) {}
     let NativeTag = null
     let NativeAgentsIcon = null
     try {
@@ -31,6 +33,7 @@ window.__ModuleLoader__.load({
       request: { en: 'Request effort', zh: '当前请求等级' },
       model: { en: 'Model', zh: '模型' },
       providers: { en: 'Providers', zh: '供应商' },
+      showCli: { en: 'Show CLI providers', zh: '显示 CLI 供应商' },
       searchAll: { en: 'Search all providers or models…', zh: '搜索所有供应商或模型…' },
       searchProvider: { en: 'Search models in this provider…', zh: '搜索当前供应商的模型…' },
       backProviders: { en: 'Back to providers', zh: '返回供应商' },
@@ -145,6 +148,9 @@ window.__ModuleLoader__.load({
       '[data-dsh-model-info-excluded-option] {',
       '  display: none !important;',
       '}',
+      '[data-model-menu]:has([data-dsh-model-info-picker], [data-dsh-model-info-model-entry]:not([hidden]), [data-dsh-model-info-effort-pane]) {',
+      '  background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-base, Canvas)) !important;',
+      '}',
       '.dsh-model-info-menu-item, .dsh-model-info-effort-option {',
       '  display: flex; align-items: center; justify-content: space-between;',
       '  width: 100%; padding: 7px 12px; border: 0; border-radius: 8px;',
@@ -170,21 +176,25 @@ window.__ModuleLoader__.load({
       ROOT_MENU + ' .dsh-mi-menu-chevron { flex: none; font-size: 15px; line-height: 14px; }',
       '[data-model-menu]:has([data-dsh-model-info-picker]) { width: min(600px, calc(100vw - 24px)) !important; max-width: min(600px, calc(100vw - 24px)) !important; }',
       '[data-model-menu]:has([data-dsh-model-info-picker]) > :has([data-dsh-model-info-picker]) { display: flex; flex-direction: column; flex: 0 1 auto; overflow: hidden !important; min-height: 0; }',
+      '[data-model-menu]:has(> [data-dsh-model-info-native-host]) > :not([data-dsh-model-info-native-host]) { display: none !important; }',
+      '[data-model-menu] > [data-dsh-model-info-native-host] { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 0 1 auto; overflow: hidden; }',
       '[data-dsh-model-info-model-entry] { min-height: 34px; }',
       '[data-dsh-model-info-model-entry][hidden] { display: none !important; }',
       '[data-dsh-model-info-picker] { box-sizing: border-box; container-type: inline-size; width: 100%; min-width: 0; min-height: 0; flex: 0 1 auto; }',
       '.dsh-mi-picker { display: flex; flex-direction: column; gap: 8px; padding: 6px; color: inherit; font-size: 13px; line-height: 18px; font-weight: 400; }',
       '.dsh-mi-picker > input { flex: none; }',
+      '.dsh-mi-cli-toggle { display: flex; align-items: center; gap: 6px; align-self: flex-start; cursor: pointer; font-size: 12px; }',
+      '.dsh-mi-picker .dsh-mi-cli-toggle input { width: 14px; height: 14px; padding: 0; margin: 0; cursor: pointer; }',
       '.dsh-mi-picker input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 5px 9px; border: 1px solid var(--dsw-alias-border-primary, #8885); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; }',
       '.dsh-mi-picker input::placeholder { color: inherit; opacity: .65; }',
       '.dsh-mi-picker input:focus-visible, .dsh-mi-row:focus-visible { outline: 1px solid var(--dsw-alias-state-business-primary, #819bd5); outline-offset: -1px; }',
-      '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 30%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); flex: 0 1 auto; min-height: 0; max-height: min(48vh, 360px); overflow: hidden; }',
+      '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: min(320px, 48vh); flex: 0 1 auto; min-height: 0; overflow: hidden; }',
       '.dsh-mi-providers, .dsh-mi-models, .dsh-mi-model-list { min-width: 0; min-height: 0; }',
       '.dsh-mi-providers, .dsh-mi-model-list { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--dsh-scrollbar-thumb, #8886) transparent; }',
       '.dsh-mi-providers { border-inline-end: 1px solid #8883; padding-inline-end: 6px; }',
       '.dsh-mi-models { display: flex; flex-direction: column; overflow: hidden; padding-inline-start: 8px; }',
       '.dsh-mi-models > input, .dsh-mi-models > .dsh-mi-heading, .dsh-mi-back { flex: none; }',
-      '.dsh-mi-model-list { position: relative; flex: 0 1 auto; }',
+      '.dsh-mi-model-list { position: relative; flex: 1 1 0; }',
       '.dsh-mi-heading, .dsh-mi-status { padding: 4px 7px; opacity: .72; font-size: 11px; line-height: 16px; font-weight: 500; }',
       '.dsh-mi-models > input { margin: 2px 0 5px; }',
       '.dsh-mi-row { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-height: 29px; padding: 4px 7px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }',
@@ -196,12 +206,14 @@ window.__ModuleLoader__.load({
       '.dsh-mi-row:disabled { opacity: .55; cursor: default; }',
       '.dsh-mi-secondary { font-size: 11px; line-height: 16px; opacity: .72; flex: none; }',
       '.dsh-mi-back { display: none; }',
+      '.dsh-mi-provider-status { display: none; }',
       '@container (max-width: 520px) {',
       '  .dsh-mi-columns { grid-template-columns: minmax(0, 1fr); }',
       '  .dsh-mi-providers { border: 0; padding: 0; }',
       '  .dsh-mi-models { padding: 0; }',
       '  .dsh-mi-columns[data-page="providers"] .dsh-mi-models, .dsh-mi-columns[data-page="models"] .dsh-mi-providers { display: none; }',
       '  .dsh-mi-back { display: flex; }',
+      '  .dsh-mi-provider-status { display: block; }',
       '}',
     ].join('\n')
 
@@ -672,11 +684,46 @@ window.__ModuleLoader__.load({
 
     const PICKER_KEY = 'dsh-model-info-picker'
 
-    function pickerGroups(state, accountName) {
+    const CLI_PREFERENCE_KEY = 'dsh-model-info.show-cli'
+    let showCliFallback = false
+
+    function readShowCli() {
+      try {
+        const value = window.localStorage.getItem(CLI_PREFERENCE_KEY)
+        if (value !== null) showCliFallback = value === 'true'
+      } catch (_) {}
+      return showCliFallback
+    }
+
+    function writeShowCli(value) {
+      showCliFallback = !!value
+      try { window.localStorage.setItem(CLI_PREFERENCE_KEY, String(showCliFallback)) } catch (_) {}
+    }
+
+    // The host catalog exposes provider IDs and names, but no adapter type.
+    function isCliGroup(group) {
+      if (!group || !Array.isArray(group.models)) return false
+      // DS Bot reserves local-* provider IDs for its local-agent routes, including
+      // custom agents and named profiles whose catalogs can omit CLI default.
+      if (text(group.id).toLowerCase().startsWith('local-')) return true
+      const compact = function (value) { return text(value).toLowerCase().replace(/[^a-z0-9]/g, '') }
+      const names = [compact(group.id), compact(group.name)]
+      const known = ['claudecode', 'codexcli', 'geminicli', 'qodercli']
+      if (names.some(function (name) { return known.indexOf(name) !== -1 })) return true
+      // Legacy catalogs without a route marker are only unambiguous when every
+      // entry is explicitly a CLI default. Preserve mixed unknown providers.
+      return group.models.length > 0 && group.models.every(function (model) {
+        return model && [compact(model.id), compact(model.name), compact(model.displayName), compact(model.display_name)]
+          .some(function (name) { return name === 'clidefault' || name === 'defaultcli' })
+      })
+    }
+
+    function pickerGroups(state, accountName, showCli) {
       if (!state || !Array.isArray(state.groups)) return []
       const priority = function (id) { return id === 'deepseek-account' ? 0 : id === 'deepseek-official' ? 1 : 2 }
       return state.groups.filter(function (group) {
         return group && typeof group.id === 'string' && Array.isArray(group.models) && group.models.length
+          && (showCli || !isCliGroup(group))
       }).map(function (group) {
         return group.id === 'deepseek-account' && accountName ? Object.assign({}, group, { name: accountName }) : group
       }).sort(function (a, b) { return priority(a.id) - priority(b.id) })
@@ -712,7 +759,7 @@ window.__ModuleLoader__.load({
         return hideNativeEffortRow(row.current, props.nativeModelMenuLabel, setReady)
       }, [props.nativeModelMenuLabel])
       const current = state && state.current
-      const group = current && pickerGroups(state, props.accountProviderName).find(function (entry) { return entry.id === current.provider })
+      const group = current && pickerGroups(state, props.accountProviderName, true).find(function (entry) { return entry.id === current.provider })
       const model = group && group.models.find(function (entry) { return entry.id === current.model })
       const value = model ? [displayProviderName(group), displayModelNameForProvider(model, group)].filter(Boolean).join(SEPARATOR) : ''
       return React.createElement('button', {
@@ -728,7 +775,20 @@ window.__ModuleLoader__.load({
 
     function ModelPickerPane(props) {
       const state = useDirectoryState(props.directory)
-      const groups = pickerGroups(state, props.accountProviderName)
+      const cliPair = React.useState(readShowCli)
+      const showCli = cliPair[0]
+      const setShowCli = cliPair[1]
+      React.useLayoutEffect(function () {
+        if (typeof window.addEventListener !== 'function') return
+        const sync = function (event) {
+          if (event.key !== CLI_PREFERENCE_KEY || event.newValue === null) return
+          showCliFallback = event.newValue === 'true'
+          setShowCli(showCliFallback)
+        }
+        window.addEventListener('storage', sync)
+        return function () { window.removeEventListener('storage', sync) }
+      }, [])
+      const groups = pickerGroups(state, props.accountProviderName, showCli)
       const current = state && state.current
       const providerPair = React.useState(function () { return current && current.provider })
       const providerId = providerPair[0]
@@ -886,15 +946,32 @@ window.__ModuleLoader__.load({
       })
       const status = !state || state.status === 'loading' || state.status === 'idle' ? messageFor(props.translate, 'loading')
         : !groups.length ? messageFor(props.translate, 'noModels') : !results.length ? messageFor(props.translate, 'noMatches') : ''
+      const directoryError = state && state.error && state.status === 'error' || state && Array.isArray(state.failures) && state.failures.length
+      const errorText = directoryError && (state.error || state.failures.map(function (failure) { return failure.name || failure.id }).join(', '))
+      const errorNotice = function () {
+        return React.createElement('div', { className: 'dsh-mi-status', role: 'status' }, errorText,
+          React.createElement('button', { type: 'button', className: 'dsh-mi-row', onClick: retry }, messageFor(props.translate, 'retry')))
+      }
       return React.createElement('div', {
         ref: root, 'data-dsh-model-info-picker': '', className: 'dsh-mi-picker', onKeyDown: onKeyDown,
       }, React.createElement('input', {
         type: 'search', 'data-picker-global': '', 'aria-label': messageFor(props.translate, 'searchAll'),
         placeholder: messageFor(props.translate, 'searchAll'), value: globalQuery,
         onChange: function (event) { const value = event.target.value; setGlobal(value); setLocal(''); setPage(text(value) ? 'models' : 'providers') },
-      }), React.createElement('div', { className: 'dsh-mi-columns', 'data-page': page },
+      }), React.createElement('label', { className: 'dsh-mi-cli-toggle' },
+        React.createElement('input', {
+          type: 'checkbox', checked: showCli, 'data-picker-show-cli': '',
+          onChange: function (event) {
+            const value = !!event.target.checked
+            writeShowCli(value); setShowCli(value); setLocal(''); setPage(text(globalQuery) ? 'models' : 'providers')
+          },
+        }), messageFor(props.translate, 'showCli')),
+      React.createElement('div', { className: 'dsh-mi-columns', 'data-page': page },
         React.createElement('div', { className: 'dsh-mi-providers', 'data-picker-section': '' },
-          React.createElement('div', { className: 'dsh-mi-heading' }, messageFor(props.translate, 'providers')), providerRows),
+          React.createElement('div', { className: 'dsh-mi-heading' }, messageFor(props.translate, 'providers')), providerRows,
+          React.createElement('div', { className: 'dsh-mi-provider-status' },
+            !groups.length && status ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' }, status) : null,
+            directoryError ? errorNotice() : null)),
         React.createElement('div', { className: 'dsh-mi-models', 'data-picker-section': '' },
           React.createElement('button', { type: 'button', className: 'dsh-mi-row dsh-mi-back', onClick: back }, '‹ ' + messageFor(props.translate, 'backProviders')),
           !searching && group ? React.createElement('div', { className: 'dsh-mi-heading' }, displayProviderName(group)) : null,
@@ -905,11 +982,8 @@ window.__ModuleLoader__.load({
           }) : null,
           React.createElement('div', { className: 'dsh-mi-model-list' },
             status ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' }, status) : null,
-            modelRows))),
-      state && state.error && state.status === 'error' || state && Array.isArray(state.failures) && state.failures.length
-        ? React.createElement('div', { className: 'dsh-mi-status', role: 'status' },
-          state.error || state.failures.map(function (failure) { return failure.name || failure.id }).join(', '),
-          React.createElement('button', { type: 'button', className: 'dsh-mi-row', onClick: retry }, messageFor(props.translate, 'retry'))) : null)
+            modelRows,
+            directoryError ? errorNotice() : null))))
     }
 
     function EffortMenuItem(props) {
@@ -1275,7 +1349,145 @@ window.__ModuleLoader__.load({
      * trigger adds provider/reasoning context; menu and option retain the
      * catalog model name and original badge in the host's native order.
      */
+    // Newer hosts open the native model pane directly when no model is selected.
+    // Mount the same picker there, where the root options slot is never rendered.
+    function NativePickerContent(props) {
+      const errorPair = React.useState('')
+      const close = function () {
+        const menu = props.menu
+        if (!menu || !menu.id) return
+        const trigger = Array.from(document.querySelectorAll('button[aria-controls][aria-expanded="true"]'))
+          .find(function (button) { return button.getAttribute('aria-controls') === menu.id })
+        if (trigger) trigger.click()
+      }
+      React.useLayoutEffect(function () {
+        const search = props.target.querySelector('[data-picker-global]')
+        if (search) search.focus()
+      }, [props.target])
+      return React.createElement('div', {
+        onClick: function (event) { event.stopPropagation() },
+        onMouseDown: function (event) { event.stopPropagation() },
+        onKeyDown: function (event) {
+          event.stopPropagation()
+          if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close() }
+        },
+      }, React.createElement(ModelPickerPane, Object.assign({}, props, {
+        dismiss: close, reportFailure: function (error) { errorPair[1](text(error) || messageFor(props.translate, 'selectFailed')) },
+      })), errorPair[0] ? React.createElement('div', { className: 'dsh-mi-status', role: 'alert' }, errorPair[0]) : null)
+    }
+
+    const nativePickerMenus = new WeakMap()
+    const nativePickerObservers = new WeakMap()
+
+    function observeNativePickerAnchor(doc, refresh) {
+      if (!doc || !doc.documentElement || typeof MutationObserver !== 'function') return function () {}
+      let entry = nativePickerObservers.get(doc)
+      if (!entry) {
+        const listeners = new Set()
+        const relevant = '[data-dsh-mi-native-anchor], [data-dsh-model-info-native-host]'
+        const containsPicker = function (node) {
+          return node && node.nodeType === 1 && (node.matches(relevant) || !!node.querySelector(relevant))
+        }
+        const observer = new MutationObserver(function (records) {
+          const changed = records.some(function (record) {
+            if (record.type === 'attributes') return containsPicker(record.target)
+            return Array.from(record.addedNodes).some(containsPicker) || Array.from(record.removedNodes).some(containsPicker)
+          })
+          if (!changed) return
+          listeners.forEach(function (listener) { listener() })
+        })
+        observer.observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-model-menu'] })
+        entry = { observer: observer, listeners: listeners }
+        nativePickerObservers.set(doc, entry)
+      }
+      entry.listeners.add(refresh)
+      return function () {
+        entry.listeners.delete(refresh)
+        if (entry.listeners.size === 0) {
+          entry.observer.disconnect()
+          nativePickerObservers.delete(doc)
+        }
+      }
+    }
+
+    // Keep exactly one portal host per native menu. The first registered anchor
+    // owns it, and another mounted anchor takes over if the catalog removes it.
+    function registerNativePicker(menu, setTarget) {
+      let entry = nativePickerMenus.get(menu)
+      if (!entry) {
+        const element = menu.ownerDocument.createElement('div')
+        element.setAttribute('data-dsh-model-info-native-host', '')
+        menu.appendChild(element)
+        entry = { target: { element: element, menu: menu }, anchors: new Set(), owner: null }
+        nativePickerMenus.set(menu, entry)
+      }
+      entry.anchors.add(setTarget)
+      if (!entry.owner) {
+        entry.owner = setTarget
+        setTarget(entry.target)
+      }
+      return function () {
+        entry.anchors.delete(setTarget)
+        if (entry.owner !== setTarget) return
+        entry.owner = entry.anchors.values().next().value || null
+        if (entry.owner) {
+          entry.owner(entry.target)
+        } else {
+          const element = entry.target.element
+          if (element.parentNode === menu) menu.removeChild(element)
+          nativePickerMenus.delete(menu)
+        }
+      }
+    }
+
+    function restoreNativePickerHost(menu) {
+      const entry = nativePickerMenus.get(menu)
+      if (entry && entry.target.element.parentNode !== menu) menu.appendChild(entry.target.element)
+    }
+
+    function NativePickerBridge(props) {
+      const anchor = React.useRef(null)
+      const targetPair = React.useState(null)
+      React.useLayoutEffect(function () {
+        if (!createPortal || !props.directory || !props.directoryController) return
+        let currentMenu = null
+        let unregister = null
+        function refreshMenu() {
+          const node = anchor.current
+          const menu = node && node.isConnected ? node.closest('[data-model-menu]') : null
+          if (menu === currentMenu) {
+            if (menu) restoreNativePickerHost(menu)
+            return
+          }
+          if (unregister) {
+            targetPair[1](null)
+            unregister()
+          }
+          currentMenu = menu
+          unregister = menu ? registerNativePicker(menu, targetPair[1]) : null
+          if (!menu) targetPair[1](null)
+        }
+        refreshMenu()
+        const doc = anchor.current ? anchor.current.ownerDocument : typeof document !== 'undefined' ? document : null
+        const stopObserving = observeNativePickerAnchor(doc, refreshMenu)
+        return function () {
+          stopObserving()
+          if (unregister) unregister()
+        }
+      }, [props.directory, props.directoryController])
+      const target = targetPair[0]
+      return React.createElement(React.Fragment, null,
+        React.createElement('span', { ref: anchor, hidden: true, 'data-dsh-mi-native-anchor': '' }),
+        target ? createPortal(React.createElement(NativePickerContent, Object.assign({}, props, {
+          target: target.element, menu: target.menu,
+        })), target.element) : null)
+    }
+
     function ModelInfoLabel(props) {
+      if (props && props.placement === 'option' && createPortal) {
+        return React.createElement(React.Fragment, null,
+          React.createElement(ModelCatalogLabel, props), React.createElement(NativePickerBridge, props))
+      }
       if (!props || props.placement !== 'trigger') return React.createElement(ModelCatalogLabel, props)
       return React.createElement(ModelInfoTrigger, props)
     }
@@ -1425,6 +1637,9 @@ window.__ModuleLoader__.load({
       translateMessage: translateMessage,
       hideNativeEffortRow: hideNativeEffortRow,
       pickerGroups: pickerGroups,
+      isCliGroup: isCliGroup,
+      registerNativePicker: registerNativePicker,
+      observeNativePickerAnchor: observeNativePickerAnchor,
       pickerMatches: pickerMatches,
       pickerModels: pickerModels,
       ModelPickerItem: ModelPickerItem,
