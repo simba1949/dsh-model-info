@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 
-function createHarness() {
+function createHarness(windowOptions = {}, globals = {}) {
   const slots = []
   const cleanups = []
   let cursor = 0
@@ -32,9 +32,10 @@ function createHarness() {
   let entry
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   runInNewContext(source, { window: {
+    ...windowOptions,
     __DSH_MODEL_INFO_TEST__: true,
     __ModuleLoader__: { load: value => { entry = value } },
-  }, console, Promise })
+  }, console, Promise, ...globals })
   const api = entry.factory(name => name === 'react' ? react : {}).__test
   return {
     api,
@@ -70,6 +71,105 @@ test('catalog search keeps provider identity and host ordering', () => {
   assert.deepEqual(Array.from(api.pickerModels(ordered, 'zto shared'), x => x.group.id), ['zto'])
   assert.deepEqual(Array.from(api.pickerModels(ordered, 'mini', 'deepseek-account')), [])
   assert.deepEqual(Array.from(api.pickerModels(ordered, 'MINI', 'zto'), x => x.model.id), ['mini'])
+})
+
+test('CLI filtering covers local agents, named profiles and legacy CLI defaults', () => {
+  const { api } = createHarness()
+  const cliGroups = [
+    { id: 'local-antigravity', name: 'Antigravity', models: [{ id: 'neon', name: 'Neon' }] },
+    { id: 'local-codex-cli@work', name: 'Work', models: [{ id: 'model' }] },
+    { id: 'local-acp-custom', name: 'Custom', models: [{ id: 'model' }] },
+    { id: 'legacy', name: 'Legacy', models: [{ id: 'default', name: 'CLI default' }] },
+  ]
+  const mixed = { id: 'custom-api', name: 'Custom API', models: [{ id: 'default', name: 'CLI default' }, { id: 'actual' }] }
+  const state = { groups: [...groups, mixed, ...cliGroups] }
+  const hidden = api.pickerGroups(state, 'Account', false)
+  assert.deepEqual(Array.from(hidden, group => group.id), ['deepseek-account', 'zto', 'custom-api'])
+  assert.equal(api.pickerModels(hidden, 'neon').length, 0)
+  const shown = api.pickerGroups(state, 'Account', true)
+  assert.deepEqual(Array.from(shown, group => group.id), ['deepseek-account', 'zto', 'custom-api', ...cliGroups.map(group => group.id)])
+})
+
+test('CLI preference ignores storage clears but accepts explicit changes', () => {
+  let listener
+  let stored = 'true'
+  const harness = createHarness({
+    localStorage: { getItem: () => stored, setItem: (_key, value) => { stored = value } },
+    addEventListener: (_type, callback) => { listener = callback },
+    removeEventListener: (_type, callback) => { if (listener === callback) listener = undefined },
+  })
+  const props = {
+    directory: { getSnapshot: () => ({ groups, status: 'ready' }) },
+    dismiss: assert.fail, reportFailure: assert.fail,
+  }
+  const checked = () => nodes(harness.render(props), node => node.props['data-picker-show-cli'] === '')[0].props.checked
+  assert.equal(checked(), true)
+  stored = null
+  listener({ key: null, newValue: null })
+  assert.equal(checked(), true)
+  listener({ key: 'dsh-model-info.show-cli', newValue: null })
+  assert.equal(checked(), true)
+  listener({ key: 'dsh-model-info.show-cli', newValue: 'false' })
+  assert.equal(checked(), false)
+  listener({ key: 'unrelated', newValue: 'true' })
+  assert.equal(checked(), false)
+  harness.unmount()
+  assert.equal(listener, undefined)
+})
+
+test('native picker keeps one menu host and transfers it after an anchor is removed', () => {
+  const { api } = createHarness()
+  const menu = {
+    children: [],
+    ownerDocument: { createElement: () => ({ setAttribute() {} }) },
+    appendChild(element) { element.parentNode = this; this.children.push(element) },
+    removeChild(element) { this.children.splice(this.children.indexOf(element), 1); element.parentNode = null },
+  }
+  const first = []
+  const second = []
+  const third = []
+  const offFirst = api.registerNativePicker(menu, target => first.push(target))
+  const offSecond = api.registerNativePicker(menu, target => second.push(target))
+  const offThird = api.registerNativePicker(menu, target => third.push(target))
+  assert.equal(menu.children.length, 1)
+  assert.equal(first.length, 1)
+  assert.equal(second.length, 0)
+  offFirst()
+  assert.equal(menu.children.length, 1)
+  assert.equal(second[0], first[0])
+  offThird()
+  assert.equal(third.length, 0)
+  offSecond()
+  assert.equal(menu.children.length, 0)
+  const offReopen = api.registerNativePicker(menu, target => first.push(target))
+  assert.notEqual(first[0], first[1])
+  offReopen()
+  assert.equal(menu.children.length, 0)
+})
+
+test('native anchors share a document observer and release it after the last unsubscribe', () => {
+  let observer
+  class Observer {
+    constructor(callback) { this.callback = callback; observer = this }
+    observe(root, options) { this.root = root; this.options = options }
+    disconnect() { this.disconnected = true }
+  }
+  const { api } = createHarness({}, { MutationObserver: Observer })
+  const document = { documentElement: {} }
+  const calls = []
+  const offFirst = api.observeNativePickerAnchor(document, () => calls.push('first'))
+  const firstObserver = observer
+  const offSecond = api.observeNativePickerAnchor(document, () => calls.push('second'))
+  assert.equal(observer, firstObserver)
+  assert.equal(observer.root, document.documentElement)
+  observer.callback([{ type: 'childList', addedNodes: [], removedNodes: [] }])
+  assert.deepEqual(calls, [])
+  observer.callback([{ type: 'childList', addedNodes: [{ nodeType: 1, matches: () => true }], removedNodes: [] }])
+  assert.deepEqual(calls, ['first', 'second'])
+  offFirst()
+  assert.equal(observer.disconnected, undefined)
+  offSecond()
+  assert.equal(observer.disconnected, true)
 })
 
 test('provider changes, global search, local search and selection use the session directory', async () => {
