@@ -372,7 +372,7 @@ test('native effort row follows late replacements and restores its original stat
   }
 })
 
-test('effort menu item restores the native row on unmount', () => {
+test('effort menu item restores the native row on unmount and stays hidden when label is ambiguous', () => {
   const attributes = new Map()
   const native = {
     disabled: false, firstElementChild: { textContent: '推理等级' },
@@ -380,25 +380,40 @@ test('effort menu item restores the native row on unmount', () => {
     setAttribute: (key, value) => attributes.set(key, value),
     removeAttribute: key => attributes.delete(key),
   }
-  const menu = { querySelectorAll: () => [native], getAttribute: () => null }
+  let rows = [native]
+  const menu = { querySelectorAll: () => rows, getAttribute: () => null }
   let effect
+  let ready = false
   const react = {
     useCallback: callback => callback,
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+    useState: initial => [ready, value => { ready = value ?? initial }],
     useRef: () => ({ current: { closest: () => menu } }),
     useLayoutEffect: callback => { effect = callback },
     createElement: (type, props, ...children) => ({ type, props, children }),
   }
   const item = loadPlugin(react).__test.EffortMenuItem
-  item({
+  const props = {
     directory: { getSnapshot: () => ({ ...deepSeekMaxState, groups: [{ id: 'deepseek-account', models: [deepSeekModel] }] }) },
     nativeEffortMenuLabel: () => '推理等级',
-  })
+  }
+  assert.equal(item(props).props.hidden, true)
   const cleanup = effect()
   assert.equal(native.disabled, true)
+  assert.equal(ready, true)
+  assert.equal(item(props).props.hidden, false)
   cleanup()
   assert.equal(native.disabled, false)
   assert.equal(attributes.size, 0)
+
+  ready = false
+  rows = [native, { ...native, disabled: false }]
+  const cleanupAmbiguous = effect()
+  assert.equal(rows[0].disabled, false)
+  assert.equal(rows[1].disabled, false)
+  assert.equal(ready, false)
+  assert.equal(item(props).props.hidden, true)
+  cleanupAmbiguous()
 })
 
 test('team status resolves root sessions and handles missing or cyclic parents', () => {
@@ -626,4 +641,109 @@ test('plugin messages use the host locale and fall back safely', () => {
   assert.equal(api.translateMessage(english, 'effort'), 'Reasoning effort')
   assert.equal(api.translateMessage(chinese, 'teamOn'), '智能体团队协作：已开启')
   assert.equal(api.translateMessage({ resolveText() { throw new Error('unavailable') } }, 'defaultEffort'), 'Default')
+  assert.equal(api.translateMessage(english, 'constructor'), '')
+  assert.equal(api.translateMessage(english, 'toString'), '')
+})
+
+test('catalogModel, matchesId, rootTeamForChild and test-mode flag handle hostile inputs', () => {
+  assert.equal(api.catalogModel({ groups: [null, { id: 'p', models: [null, { id: 'm' }] }] }, { provider: 'p', model: 'm' }).id, 'm')
+  assert.equal(api.catalogModel({ groups: [undefined] }, { provider: 'p', model: 'm' }), null)
+  assert.equal(api.matchesId(undefined, 'undefined'), false)
+  assert.equal(api.matchesId(null, 'null'), false)
+  assert.equal(api.matchesId(Symbol('x'), 'x'), false)
+  assert.equal(api.matchesId('p', 'p'), true)
+  const state = { byId: {}, projectionsBySession: {} }
+  assert.equal(api.rootTeamForChild(state, '__proto__', true), null)
+  assert.equal(api.rootTeamForChild(state, 'constructor', true), null)
+  assert.equal(api.rootTeamForChild(state, 'toString', false), undefined)
+  assert.equal(loadPlugin({}, 1).__test, undefined)
+})
+
+test('effort switcher preserves enumerable descriptor and hideNativeEffortRow handles detached busy menu', () => {
+  const directory = { store: { getSnapshot: () => null }, select: async () => ({ ok: true }) }
+  const switcher = api.createEffortSwitcher()
+  switcher.attach(directory)
+  try {
+    assert.equal(Object.getOwnPropertyDescriptor(directory, 'select').enumerable, true)
+  } finally { switcher.dispose() }
+
+  class ProtoDirectory {
+    constructor() { this.store = { getSnapshot: () => null } }
+    async select() { return { ok: true } }
+  }
+  const protoDir = new ProtoDirectory()
+  const protoSwitcher = api.createEffortSwitcher()
+  protoSwitcher.attach(protoDir)
+  try {
+    assert.equal(Object.getOwnPropertyDescriptor(protoDir, 'select').enumerable, false)
+  } finally { protoSwitcher.dispose() }
+
+  const previous = globalThis.MutationObserver
+  const observers = []
+  class Observer {
+    constructor(callback) { this.callback = callback; observers.push(this) }
+    observe() {}
+    disconnect() { this.disconnected = true }
+  }
+  const attrs = new Map()
+  const row = {
+    disabled: false, firstElementChild: { textContent: '推理等级' },
+    getAttribute: key => attrs.get(key) ?? null,
+    setAttribute: (key, value) => attrs.set(key, value),
+    removeAttribute: key => attrs.delete(key),
+  }
+  const busy = 'true'
+  const menu = { isConnected: true, querySelectorAll: () => [row], getAttribute: () => busy }
+  globalThis.MutationObserver = Observer
+  try {
+    const restore = api.hideNativeEffortRow({ closest: () => menu }, () => '推理等级')
+    restore()
+    assert.equal(observers[1].disconnected, undefined)
+    menu.isConnected = false
+    observers[1].callback()
+    assert.equal(observers[1].disconnected, true)
+    assert.equal(row.disabled, true)
+  } finally {
+    if (previous === undefined) delete globalThis.MutationObserver
+    else globalThis.MutationObserver = previous
+  }
+})
+
+test('account provider name refreshes dynamically and teardown runs all disposers even if one throws', () => {
+  let lang = '中文账号'
+  const disposers = []
+  const removed = []
+  const oldWarn = console.warn
+  console.warn = () => {}
+  try {
+    const ctx = {
+      locale: { bind: () => () => lang, resolveText: v => v.zh },
+      modelDirectories: { directoryFor: () => ({ store: { getSnapshot: () => null, subscribe: () => () => {} } }) },
+      slots: {
+        inject(name, cb) {
+          const d = cb()
+          if (name === 'conversation.input.model.pane') disposers.push(d)
+          return d
+        },
+        register(options) {
+          if (options.id === 'dsh-model-info.picker') {
+            return () => { removed.push('picker-item'); throw new Error('boom') }
+          }
+          if (options.id === 'dsh-model-info') {
+            const first = options.inject('s').accountProviderName
+            lang = 'English Account'
+            const second = options.inject('s').accountProviderName
+            assert.equal(first, '中文账号')
+            assert.equal(second, 'English Account')
+          }
+          return () => removed.push(options.key || options.id)
+        },
+      },
+    }
+    plugin.apply(ctx)
+    assert.doesNotThrow(() => disposers[0]())
+    assert.deepEqual(removed, ['picker-item', 'dsh-model-info-picker', 'dsh-model-info.effort', 'dsh-model-info-effort'])
+  } finally {
+    console.warn = oldWarn
+  }
 })

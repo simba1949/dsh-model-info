@@ -46,8 +46,8 @@ window.__ModuleLoader__.load({
       selectFailed: { en: 'Could not select model', zh: '模型选择失败' },
     }
     function translateMessage(locale, key) {
+      if (typeof key !== 'string' || !Object.prototype.hasOwnProperty.call(MESSAGES, key)) return ''
       const message = MESSAGES[key]
-      if (!message) return ''
       try {
         const resolved = locale && typeof locale.resolveText === 'function'
           ? locale.resolveText({ en: message.en, zh: message.zh, 'zh-CN': message.zh, 'zh-Hans': message.zh }) : ''
@@ -57,6 +57,42 @@ window.__ModuleLoader__.load({
     }
     function messageFor(translate, key) {
       return typeof translate === 'function' ? translate(key) : translateMessage(null, key)
+    }
+    function errorTextOf(error, fallback) {
+      if (typeof error === 'string') return text(error) || fallback
+      if (error && typeof error === 'object') {
+        const message = text(error.message)
+        if (message) return message
+        const code = text(error.code)
+        if (code) return code
+      }
+      return fallback
+    }
+    function formatDirectoryError(state) {
+      if (!state || typeof state !== 'object') return ''
+      if (state.status === 'error' && state.error) {
+        const message = errorTextOf(state.error, '')
+        if (message) return message
+      }
+      if (Array.isArray(state.failures) && state.failures.length) {
+        return state.failures.map(function (failure) {
+          if (typeof failure === 'string') return text(failure)
+          if (!failure || typeof failure !== 'object') return ''
+          return text(failure.name) || text(failure.id)
+        }).filter(Boolean).join(', ')
+      }
+      return ''
+    }
+    function warn(message, error) {
+      try { console.warn('[dsh-model-info] ' + message, error) } catch (_) {}
+    }
+    function isDetached(node) {
+      return !!node && 'isConnected' in node && !node.isConnected
+    }
+    function matchesId(left, right) {
+      if (left === undefined || left === null || right === undefined || right === null) return false
+      if (typeof left === 'symbol' || typeof right === 'symbol') return false
+      try { return String(left) === String(right) } catch (_) { return false }
     }
     const DATE_KEYS = [
       'snapshot_date',
@@ -151,6 +187,7 @@ window.__ModuleLoader__.load({
       '[data-model-menu]:has([data-dsh-model-info-picker], [data-dsh-model-info-model-entry]:not([hidden]), [data-dsh-model-info-effort-pane]) {',
       '  background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-base, Canvas)) !important;',
       '}',
+      '.dsh-model-info-menu-item[hidden] { display: none !important; }',
       '.dsh-model-info-menu-item, .dsh-model-info-effort-option {',
       '  display: flex; align-items: center; justify-content: space-between;',
       '  width: 100%; padding: 7px 12px; border: 0; border-radius: 8px;',
@@ -179,7 +216,6 @@ window.__ModuleLoader__.load({
       '[data-model-menu]:has(> [data-dsh-model-info-native-host]) > :not([data-dsh-model-info-native-host]) { display: none !important; }',
       '[data-model-menu] > [data-dsh-model-info-native-host] { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 0 1 auto; overflow: hidden; }',
       '[data-dsh-model-info-model-entry] { min-height: 34px; }',
-      '[data-dsh-model-info-model-entry][hidden] { display: none !important; }',
       '[data-dsh-model-info-picker] { box-sizing: border-box; container-type: inline-size; width: 100%; min-width: 0; min-height: 0; flex: 0 1 auto; }',
       '.dsh-mi-picker { display: flex; flex-direction: column; gap: 8px; padding: 6px; color: inherit; font-size: 13px; line-height: 18px; font-weight: 400; }',
       '.dsh-mi-picker > input { flex: none; }',
@@ -188,7 +224,7 @@ window.__ModuleLoader__.load({
       '.dsh-mi-picker input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 5px 9px; border: 1px solid var(--dsw-alias-border-primary, #8885); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; }',
       '.dsh-mi-picker input::placeholder { color: inherit; opacity: .65; }',
       '.dsh-mi-picker input:focus-visible, .dsh-mi-row:focus-visible { outline: 1px solid var(--dsw-alias-state-business-primary, #819bd5); outline-offset: -1px; }',
-      '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: min(320px, 48vh); flex: 0 1 auto; min-height: 0; overflow: hidden; }',
+      '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: min(250px, 48vh); flex: 0 1 auto; min-height: 0; overflow: hidden; }',
       '.dsh-mi-providers, .dsh-mi-models, .dsh-mi-model-list { min-width: 0; min-height: 0; }',
       '.dsh-mi-providers, .dsh-mi-model-list { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--dsh-scrollbar-thumb, #8886) transparent; }',
       '.dsh-mi-providers { border-inline-end: 1px solid #8883; padding-inline-end: 6px; }',
@@ -237,15 +273,6 @@ window.__ModuleLoader__.load({
       return pad2(month) + pad2(day)
     }
 
-    function validMonthDayOnly(month, day) {
-      if (!Number.isInteger(month) || !Number.isInteger(day)) return ''
-      if (month < 1 || month > 12 || day < 1 || day > 31) return ''
-      // 2000 is a leap year, so a real 0229 is accepted while 0230 is not.
-      const probe = new Date(Date.UTC(2000, month - 1, day))
-      if (probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) return ''
-      return pad2(month) + pad2(day)
-    }
-
     /**
      * Convert a real date metadata value to MMdd. Returns '' for invalid data.
      * Date-only ISO strings are read as calendar text, not shifted through the
@@ -276,7 +303,8 @@ window.__ModuleLoader__.load({
         if (compact) return validMonthDay(Number(compact[1]), Number(compact[2]), Number(compact[3]))
 
         const monthDay = /^(\d{2})(\d{2})$/.exec(raw)
-        if (monthDay) return validMonthDayOnly(Number(monthDay[1]), Number(monthDay[2]))
+        // 2000 is a leap year, so a real 0229 is accepted while 0230 is not.
+        if (monthDay) return validMonthDay(2000, Number(monthDay[1]), Number(monthDay[2]))
         return ''
       } catch (_) {
         return ''
@@ -314,8 +342,8 @@ window.__ModuleLoader__.load({
         if (!model || typeof model !== 'object' || !state || typeof state !== 'object') return ''
         const current = state.current
         if (!current || typeof current !== 'object') return ''
-        if (String(current.provider) !== String(providerId)) return ''
-        if (String(current.model) !== String(modelId)) return ''
+        if (!matchesId(current.provider, providerId)) return ''
+        if (!matchesId(current.model, modelId)) return ''
 
         const reasoning = model.reasoning
         if (!reasoning || typeof reasoning !== 'object') return ''
@@ -342,9 +370,9 @@ window.__ModuleLoader__.load({
 
     function catalogModel(state, selection) {
       if (!state || !selection || !Array.isArray(state.groups)) return null
-      const group = state.groups.find(function (entry) { return entry.id === selection.provider })
+      const group = state.groups.find(function (entry) { return entry && entry.id === selection.provider })
       return group && Array.isArray(group.models)
-        ? group.models.find(function (model) { return model.id === selection.model }) || null
+        ? group.models.find(function (model) { return model && model.id === selection.model }) || null
         : null
     }
 
@@ -420,25 +448,20 @@ window.__ModuleLoader__.load({
       return lowest || levels[0] || ''
     }
 
+    function withoutReasoningEffort(selection) {
+      const copy = Object.assign({}, selection)
+      delete copy.reasoningEffort
+      return copy
+    }
+
     function selectionWithEffort(selection, model, currentEffort) {
       if (!selection || !model) return selection
-      const levels = policyLevels(selection, model).filter(function (id) { return allowedEffort(selection, model, id) })
+      const levels = policyLevels(selection, model)
       if (!effortId(currentEffort)) {
         currentEffort = lowestDeclaredEffort(model)
       }
-      if (!currentEffort) {
-        const withoutSelection = Object.assign({}, selection)
-        delete withoutSelection.reasoningEffort
-        return withoutSelection
-      }
-      const chosen = downgradeEffort(levels, currentEffort)
-      if (chosen) {
-        const requestId = effortRequestId(model, chosen)
-        return selectionWithId(selection, requestId)
-      }
-      const withoutEffort = Object.assign({}, selection)
-      delete withoutEffort.reasoningEffort
-      return withoutEffort
+      const chosen = currentEffort ? downgradeEffort(levels, currentEffort) : ''
+      return chosen ? selectionWithId(selection, effortRequestId(model, chosen)) : withoutReasoningEffort(selection)
     }
 
     function selectionWithId(selection, id) {
@@ -493,10 +516,21 @@ window.__ModuleLoader__.load({
       let active = true
       const weak = typeof WeakRef === 'function'
 
+      function findPropertyDescriptor(object, key) {
+        let cursor = object
+        while (cursor) {
+          const found = Object.getOwnPropertyDescriptor(cursor, key)
+          if (found) return found
+          cursor = Object.getPrototypeOf(cursor)
+        }
+        return undefined
+      }
+
       function attach(directory) {
         if (!active || !directory || typeof directory.select !== 'function' || patches.has(directory)) return
         const original = directory.select
         const descriptor = Object.getOwnPropertyDescriptor(directory, 'select')
+        const inherited = descriptor || findPropertyDescriptor(Object.getPrototypeOf(directory), 'select')
         const record = { directory: weak ? new WeakRef(directory) : { deref: function () { return directory } }, revision: 0 }
         function selectWithEffort(selection) {
           const revision = ++record.revision
@@ -525,9 +559,7 @@ window.__ModuleLoader__.load({
             const attempts = [args[0]].concat(lowerEffortCandidates(targetModel, args[0], requested).map(function (id) {
               return selectionWithId(args[0], id)
             }))
-            const withoutEffort = Object.assign({}, args[0])
-            delete withoutEffort.reasoningEffort
-            attempts.push(withoutEffort)
+            attempts.push(withoutReasoningEffort(args[0]))
             return (async function () {
               for (let i = 0; i < attempts.length; i++) {
                 args[0] = attempts[i]
@@ -549,9 +581,14 @@ window.__ModuleLoader__.load({
         record.wrapper = selectWithEffort
         record.descriptor = descriptor
         try {
-          Object.defineProperty(directory, 'select', { value: selectWithEffort, configurable: true, writable: true })
+          Object.defineProperty(directory, 'select', {
+            value: selectWithEffort,
+            configurable: true,
+            writable: true,
+            enumerable: inherited ? !!inherited.enumerable : false,
+          })
         } catch (error) {
-          try { console.warn('[dsh-model-info] 无法调整推理等级：', error) } catch (_) {}
+          warn('无法调整推理等级：', error)
           return
         }
         patches.set(directory, record)
@@ -586,13 +623,20 @@ window.__ModuleLoader__.load({
       const menu = replacement && replacement.closest('[data-model-menu]')
       if (!menu) return function () {}
       let hidden = null
+      let idleObserver = null
       let available = false
+      function stopIdle() {
+        if (!idleObserver) return
+        idleObserver.disconnect()
+        idleObserver = null
+      }
       function notify(value) {
         if (available === value) return
         available = value
         if (typeof onAvailability === 'function') onAvailability(value)
       }
       function restore() {
+        stopIdle()
         if (!hidden) return
         const row = hidden.row
         const disabled = hidden.disabled
@@ -600,13 +644,15 @@ window.__ModuleLoader__.load({
         else row.setAttribute('data-dsh-model-info-excluded-option', hidden.marker)
         hidden = null
         if (!disabled && menu.getAttribute && menu.getAttribute('aria-busy') === 'true'
-          && typeof MutationObserver === 'function') {
+          && typeof MutationObserver === 'function' && !isDetached(menu)) {
           const onIdle = new MutationObserver(function () {
-            if (menu.getAttribute('aria-busy') !== 'true') {
-              row.disabled = false
+            if (isDetached(menu) || menu.getAttribute('aria-busy') !== 'true') {
+              if (!isDetached(menu)) row.disabled = false
               onIdle.disconnect()
+              if (idleObserver === onIdle) idleObserver = null
             }
           })
+          idleObserver = onIdle
           onIdle.observe(menu, { attributes: true, attributeFilter: ['aria-busy'] })
         } else row.disabled = disabled
       }
@@ -663,17 +709,9 @@ window.__ModuleLoader__.load({
       const explicit = supportedEffortId(context.model, context.selection && context.selection.reasoningEffort)
       if (explicit) return explicit
       if (!context.levels.length) return ''
-      const declared = declaredEfforts(context.model)
       const current = context.selection.reasoningEffort
         || (context.model.reasoning && context.model.reasoning.defaultEffort)
-      if (declared === null) {
-        return context.levels.find(function (id) { return sameEffort(id, current) }) || ''
-      }
-      const active = context.levels.find(function (id) {
-        return sameEffort(id, current) && allowedEffort(context.selection, context.model, id)
-      })
-      if (active) return active
-      return ''
+      return context.levels.find(function (id) { return sameEffort(id, current) }) || ''
     }
 
     function effortApplication(state, wanted) {
@@ -686,6 +724,38 @@ window.__ModuleLoader__.load({
 
     const CLI_PREFERENCE_KEY = 'dsh-model-info.show-cli'
     let showCliFallback = false
+    const cliListeners = new Set()
+    let stopGlobalCliStorage = null
+
+    function notifyShowCli(value) {
+      cliListeners.forEach(function (listener) {
+        try { listener(value) } catch (_) {}
+      })
+    }
+
+    function onCliStorage(event) {
+      if (!event || event.key !== CLI_PREFERENCE_KEY || event.newValue === null) return
+      try {
+        if (event.storageArea && window.localStorage && event.storageArea !== window.localStorage) return
+      } catch (_) { return }
+      showCliFallback = event.newValue === 'true'
+      notifyShowCli(showCliFallback)
+    }
+
+    function subscribeShowCli(listener) {
+      if (cliListeners.size === 0 && typeof window.addEventListener === 'function') {
+        window.addEventListener('storage', onCliStorage)
+        stopGlobalCliStorage = function () {
+          if (typeof window.removeEventListener === 'function') window.removeEventListener('storage', onCliStorage)
+          stopGlobalCliStorage = null
+        }
+      }
+      cliListeners.add(listener)
+      return function () {
+        cliListeners.delete(listener)
+        if (cliListeners.size === 0 && stopGlobalCliStorage) stopGlobalCliStorage()
+      }
+    }
 
     function readShowCli() {
       try {
@@ -698,6 +768,7 @@ window.__ModuleLoader__.load({
     function writeShowCli(value) {
       showCliFallback = !!value
       try { window.localStorage.setItem(CLI_PREFERENCE_KEY, String(showCliFallback)) } catch (_) {}
+      notifyShowCli(showCliFallback)
     }
 
     // The host catalog exposes provider IDs and names, but no adapter type.
@@ -749,62 +820,68 @@ window.__ModuleLoader__.load({
       return results
     }
 
+    function renderMenuEntry(options) {
+      const attrs = Object.assign({
+        ref: options.rowRef, type: 'button', role: 'menuitem', hidden: !options.ready,
+        disabled: options.locked || !options.ready, 'data-model-menu-pane': options.paneKey,
+        className: 'dsh-model-info-menu-item', onClick: options.onClick,
+      }, options.extraAttrs)
+      return React.createElement('button', attrs,
+        React.createElement('span', null, options.label),
+        React.createElement('span', { className: 'dsh-mi-menu-value', title: options.title },
+          React.createElement('span', { className: 'dsh-mi-menu-text' }, options.value),
+          React.createElement('span', { className: 'dsh-mi-menu-chevron', 'aria-hidden': true }, '›')))
+    }
+
+    function submitSelection(props, mounted, selection, formatError, onDone) {
+      let result
+      try { result = props.directoryController.select(selection) }
+      catch (error) { result = Promise.reject(error) }
+      const revision = props.getEffortRevision ? props.getEffortRevision() : 0
+      const isCurrent = function () {
+        return mounted.current && (!props.getEffortRevision || props.getEffortRevision() === revision)
+      }
+      Promise.resolve(result).then(function (outcome) {
+        if (!isCurrent()) return
+        if (outcome && outcome.ok) props.dismiss()
+        else props.reportFailure(formatError(outcome && outcome.error))
+      }).catch(function (error) {
+        if (isCurrent()) props.reportFailure(formatError(error))
+      }).finally(onDone)
+    }
+
     function ModelPickerItem(props) {
       const state = useDirectoryState(props.directory)
       const row = React.useRef(null)
-      const readyPair = React.useState(false)
-      const ready = readyPair[0]
-      const setReady = readyPair[1]
+      const [ready, setReady] = React.useState(false)
       React.useLayoutEffect(function () {
         return hideNativeEffortRow(row.current, props.nativeModelMenuLabel, setReady)
       }, [props.nativeModelMenuLabel])
       const current = state && state.current
       const group = current && pickerGroups(state, props.accountProviderName, true).find(function (entry) { return entry.id === current.provider })
-      const model = group && group.models.find(function (entry) { return entry.id === current.model })
+      const model = group && group.models.find(function (entry) { return entry && entry.id === current.model })
       const value = model ? [displayProviderName(group), displayModelNameForProvider(model, group)].filter(Boolean).join(SEPARATOR) : ''
-      return React.createElement('button', {
-        ref: row, type: 'button', role: 'menuitem', hidden: !ready,
-        disabled: props.locked || !ready, 'data-model-menu-pane': PICKER_KEY,
-        'data-dsh-model-info-model-entry': '', className: 'dsh-model-info-menu-item',
-        onClick: function () { props.openPane({ key: PICKER_KEY, title: messageFor(props.translate, 'model') }) },
-      }, React.createElement('span', null, messageFor(props.translate, 'model')),
-      React.createElement('span', { className: 'dsh-mi-menu-value', title: value },
-        React.createElement('span', { className: 'dsh-mi-menu-text' }, value),
-        React.createElement('span', { className: 'dsh-mi-menu-chevron', 'aria-hidden': true }, '›')))
+      const label = messageFor(props.translate, 'model')
+      return renderMenuEntry({
+        rowRef: row, ready: ready, locked: props.locked, paneKey: PICKER_KEY,
+        extraAttrs: { 'data-dsh-model-info-model-entry': '' }, label: label, value: value, title: value,
+        onClick: function () { props.openPane({ key: PICKER_KEY, title: label }) },
+      })
     }
 
     function ModelPickerPane(props) {
       const state = useDirectoryState(props.directory)
-      const cliPair = React.useState(readShowCli)
-      const showCli = cliPair[0]
-      const setShowCli = cliPair[1]
+      const [showCli, setShowCli] = React.useState(readShowCli)
       React.useLayoutEffect(function () {
-        if (typeof window.addEventListener !== 'function') return
-        const sync = function (event) {
-          if (event.key !== CLI_PREFERENCE_KEY || event.newValue === null) return
-          showCliFallback = event.newValue === 'true'
-          setShowCli(showCliFallback)
-        }
-        window.addEventListener('storage', sync)
-        return function () { window.removeEventListener('storage', sync) }
+        return subscribeShowCli(setShowCli)
       }, [])
       const groups = pickerGroups(state, props.accountProviderName, showCli)
       const current = state && state.current
-      const providerPair = React.useState(function () { return current && current.provider })
-      const providerId = providerPair[0]
-      const setProvider = providerPair[1]
-      const globalPair = React.useState('')
-      const globalQuery = globalPair[0]
-      const setGlobal = globalPair[1]
-      const localPair = React.useState('')
-      const localQuery = localPair[0]
-      const setLocal = localPair[1]
-      const pagePair = React.useState('providers')
-      const page = pagePair[0]
-      const setPage = pagePair[1]
-      const savingPair = React.useState(false)
-      const saving = savingPair[0]
-      const setSaving = savingPair[1]
+      const [providerId, setProvider] = React.useState(function () { return current && current.provider })
+      const [globalQuery, setGlobal] = React.useState('')
+      const [localQuery, setLocal] = React.useState('')
+      const [page, setPage] = React.useState('providers')
+      const [saving, setSaving] = React.useState(false)
       const root = React.useRef(null)
       const focusIntent = React.useRef('')
       const mounted = React.useRef(true)
@@ -862,19 +939,11 @@ window.__ModuleLoader__.load({
         if (current && current.provider === entry.group.id && current.model === entry.model.id) { props.dismiss(); return }
         inFlight.current = true
         setSaving(true)
-        let result
-        try { result = props.directoryController.select({ provider: entry.group.id, model: entry.model.id }) }
-        catch (error) { result = Promise.reject(error) }
-        Promise.resolve(result).then(function (outcome) {
-          if (!mounted.current) return
-          if (outcome && outcome.ok) props.dismiss()
-          else props.reportFailure(outcome && outcome.error ? outcome.error.message : messageFor(props.translate, 'selectFailed'))
-        }).catch(function (error) {
-          if (mounted.current) props.reportFailure(error && error.message ? error.message : messageFor(props.translate, 'selectFailed'))
-        }).finally(function () {
-          inFlight.current = false
-          if (mounted.current) setSaving(false)
-        })
+        submitSelection(
+          props, mounted, { provider: entry.group.id, model: entry.model.id },
+          function (error) { return errorTextOf(error, messageFor(props.translate, 'selectFailed')) },
+          function () { inFlight.current = false; if (mounted.current) setSaving(false) }
+        )
       }
       const retry = function () {
         if (!props.directoryController || typeof props.directoryController.load !== 'function') return
@@ -946,8 +1015,8 @@ window.__ModuleLoader__.load({
       })
       const status = !state || state.status === 'loading' || state.status === 'idle' ? messageFor(props.translate, 'loading')
         : !groups.length ? messageFor(props.translate, 'noModels') : !results.length ? messageFor(props.translate, 'noMatches') : ''
-      const directoryError = state && state.error && state.status === 'error' || state && Array.isArray(state.failures) && state.failures.length
-      const errorText = directoryError && (state.error || state.failures.map(function (failure) { return failure.name || failure.id }).join(', '))
+      const directoryError = !!(state && ((state.status === 'error' && state.error) || (Array.isArray(state.failures) && state.failures.length)))
+      const errorText = directoryError ? formatDirectoryError(state) || messageFor(props.translate, 'noDirectory') : ''
       const errorNotice = function () {
         return React.createElement('div', { className: 'dsh-mi-status', role: 'status' }, errorText,
           React.createElement('button', { type: 'button', className: 'dsh-mi-row', onClick: retry }, messageFor(props.translate, 'retry')))
@@ -989,32 +1058,29 @@ window.__ModuleLoader__.load({
     function EffortMenuItem(props) {
       const state = useDirectoryState(props.directory)
       const row = React.useRef(null)
+      const [ready, setReady] = React.useState(false)
       const getLabel = props.nativeEffortMenuLabel
       const level = effectivePolicyEffort(state)
       const context = modelEffortContext(state)
       const visible = !!context.model
       React.useLayoutEffect(function () {
-        if (visible) return hideNativeEffortRow(row.current, getLabel)
+        if (!visible) { setReady(false); return }
+        return hideNativeEffortRow(row.current, getLabel, setReady)
       }, [visible, getLabel])
       if (!visible) return null
-      return React.createElement('button', {
-        ref: row, type: 'button', role: 'menuitem', disabled: props.locked,
-        'data-model-menu-pane': 'dsh-model-info-effort',
-        className: 'dsh-model-info-menu-item',
-        onClick: function () { props.openPane({ key: 'dsh-model-info-effort', title: messageFor(props.translate, 'effort') }) },
-      }, React.createElement('span', null, messageFor(props.translate, 'effort')),
-      React.createElement('span', { className: 'dsh-mi-menu-value' },
-        React.createElement('span', { className: 'dsh-mi-menu-text' }, levelName(level, context.model) || messageFor(props.translate, 'defaultEffort')),
-        React.createElement('span', { className: 'dsh-mi-menu-chevron', 'aria-hidden': true }, '›')))
+      const label = messageFor(props.translate, 'effort')
+      return renderMenuEntry({
+        rowRef: row, ready: ready, locked: props.locked, paneKey: 'dsh-model-info-effort',
+        label: label, value: levelName(level, context.model) || messageFor(props.translate, 'defaultEffort'),
+        onClick: function () { props.openPane({ key: 'dsh-model-info-effort', title: label }) },
+      })
     }
 
     function EffortMenuPane(props) {
       const state = useDirectoryState(props.directory)
       const context = modelEffortContext(state)
       const selected = effectivePolicyEffort(state)
-      const savingPair = React.useState(false)
-      const saving = savingPair[0]
-      const setSaving = savingPair[1]
+      const [saving, setSaving] = React.useState(false)
       const mounted = React.useRef(true)
       React.useLayoutEffect(function () {
         mounted.current = true
@@ -1037,32 +1103,16 @@ window.__ModuleLoader__.load({
           return
         }
         setSaving(true)
-        let result
-        const selection = useDefault ? Object.assign({}, context.selection) : selectionWithId(context.selection, actual)
-        if (useDefault) delete selection.reasoningEffort
-        try { result = props.directoryController.select(selection) }
-        catch (error) { result = Promise.reject(error) }
-        const revision = props.getEffortRevision ? props.getEffortRevision() : 0
-        const isCurrent = function () {
-          return mounted.current && (!props.getEffortRevision || props.getEffortRevision() === revision)
-        }
-        Promise.resolve(result).then(function (outcome) {
-          if (!isCurrent()) return
-          if (!outcome || !outcome.ok) {
-            const error = outcome && outcome.error
-            props.reportFailure(unsupportedEffort(error)
+        const selection = useDefault ? withoutReasoningEffort(context.selection) : selectionWithId(context.selection, actual)
+        submitSelection(
+          props, mounted, selection,
+          function (error) {
+            return unsupportedEffort(error)
               ? messageFor(props.translate, 'unconfigured') + ': ' + levelName(level, context.model)
-              : error && error.message ? error.message : messageFor(props.translate, 'saveFailed'))
-            return
-          }
-          props.dismiss()
-        }).catch(function (error) {
-          if (isCurrent()) props.reportFailure(unsupportedEffort(error)
-            ? messageFor(props.translate, 'unconfigured') + ': ' + levelName(level, context.model)
-            : error && error.message ? error.message : messageFor(props.translate, 'saveFailed'))
-        }).finally(function () {
-          if (mounted.current) setSaving(false)
-        })
+              : errorTextOf(error, messageFor(props.translate, 'saveFailed'))
+          },
+          function () { if (mounted.current) setSaving(false) }
+        )
       }
       const levels = context.levels.length ? context.levels : ['']
       const rows = levels.map(function (level) {
@@ -1092,11 +1142,6 @@ window.__ModuleLoader__.load({
       return name
     }
 
-    function displayLocalizedText(value) {
-      if (typeof value === 'string') return text(value)
-      return value && typeof value === 'object' ? text(value.en) : ''
-    }
-
     /** Preserve the catalog badge as supplied; it is never inferred as a date. */
     function displayModelBadge(model, resolveBadgeText) {
       if (!model || typeof model !== 'object') return ''
@@ -1109,7 +1154,8 @@ window.__ModuleLoader__.load({
           if (typeof resolved === 'string') return text(resolved)
         } catch (_) {}
       }
-      return displayLocalizedText(badge.text)
+      if (typeof badge.text === 'string') return text(badge.text)
+      return badge.text && typeof badge.text === 'object' ? text(badge.text.en) : ''
     }
 
     function displayModelBadgeTone(model) {
@@ -1152,10 +1198,7 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function menuLabel(model) {
-      const name = displayModelName(model)
-      return name
-    }
+    function menuLabel(model) { return displayModelName(model) }
 
     function badgeElement(badge, tone) {
       if (!badge) return null
@@ -1233,10 +1276,7 @@ window.__ModuleLoader__.load({
       const getSnapshot = React.useCallback(function () {
         return readDirectory(directory)
       }, [directory])
-      const getServerSnapshot = React.useCallback(function () {
-        return readDirectory(directory)
-      }, [directory])
-      return React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+      return React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
     }
 
     function modelInfoText(props, state) {
@@ -1256,17 +1296,21 @@ window.__ModuleLoader__.load({
     // Return undefined for a root Session and null for an unresolved child.
     function rootTeamForChild(state, sessionId, addressedChild) {
       const byId = state && state.byId
-      let entry = byId && byId[sessionId]
+      const lookup = function (map, key) {
+        return map && typeof map === 'object' && key !== undefined && key !== null
+          && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined
+      }
+      let entry = lookup(byId, sessionId)
       if (!entry || entry.origin !== 'subagent') return addressedChild ? null : undefined
       const seen = new Set()
       while (entry && entry.origin === 'subagent') {
         if (seen.has(sessionId) || !entry.parentSessionId) return null
         seen.add(sessionId)
         sessionId = entry.parentSessionId
-        entry = byId[sessionId]
+        entry = lookup(byId, sessionId)
       }
       if (!entry) return null
-      const projection = state.projectionsBySession && state.projectionsBySession[sessionId]
+      const projection = lookup(state.projectionsBySession, sessionId)
       return projection && projection.values ? projection.values.agentTeam || null : null
     }
 
@@ -1299,8 +1343,8 @@ window.__ModuleLoader__.load({
       const modelId = props && props.model ? props.model.id : undefined
       const stateMatches = !!(
         state && state.current
-        && String(state.current.provider) === String(providerId)
-        && String(state.current.model) === String(modelId)
+        && matchesId(state.current.provider, providerId)
+        && matchesId(state.current.model, modelId)
       )
       const chosenLevel = stateMatches ? effectivePolicyEffort(state) : ''
       if (chosenLevel) {
@@ -1352,12 +1396,14 @@ window.__ModuleLoader__.load({
     // Newer hosts open the native model pane directly when no model is selected.
     // Mount the same picker there, where the root options slot is never rendered.
     function NativePickerContent(props) {
-      const errorPair = React.useState('')
+      const [errorMessage, setErrorMessage] = React.useState('')
       const close = function () {
         const menu = props.menu
         if (!menu || !menu.id) return
-        const trigger = Array.from(document.querySelectorAll('button[aria-controls][aria-expanded="true"]'))
-          .find(function (button) { return button.getAttribute('aria-controls') === menu.id })
+        const doc = menu.ownerDocument || (typeof document !== 'undefined' ? document : null)
+        if (!doc || typeof doc.querySelectorAll !== 'function') return
+        const trigger = Array.from(doc.querySelectorAll('button[aria-controls][aria-expanded="true"]'))
+          .find(function (button) { return !button.disabled && button.getAttribute('aria-controls') === menu.id })
         if (trigger) trigger.click()
       }
       React.useLayoutEffect(function () {
@@ -1372,8 +1418,8 @@ window.__ModuleLoader__.load({
           if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close() }
         },
       }, React.createElement(ModelPickerPane, Object.assign({}, props, {
-        dismiss: close, reportFailure: function (error) { errorPair[1](text(error) || messageFor(props.translate, 'selectFailed')) },
-      })), errorPair[0] ? React.createElement('div', { className: 'dsh-mi-status', role: 'alert' }, errorPair[0]) : null)
+        dismiss: close, reportFailure: function (error) { setErrorMessage(text(error) || messageFor(props.translate, 'selectFailed')) },
+      })), errorMessage ? React.createElement('div', { className: 'dsh-mi-status', role: 'alert' }, errorMessage) : null)
     }
 
     const nativePickerMenus = new WeakMap()
@@ -1386,9 +1432,13 @@ window.__ModuleLoader__.load({
         const listeners = new Set()
         const relevant = '[data-dsh-mi-native-anchor], [data-dsh-model-info-native-host]'
         const containsPicker = function (node) {
-          return node && node.nodeType === 1 && (node.matches(relevant) || !!node.querySelector(relevant))
+          if (!node || node.nodeType !== 1) return false
+          if (typeof node.matches === 'function' && node.matches(relevant)) return true
+          if (node.childElementCount === 0 || typeof node.querySelector !== 'function') return false
+          return !!node.querySelector(relevant)
         }
         const observer = new MutationObserver(function (records) {
+          if (listeners.size === 0) return
           const changed = records.some(function (record) {
             if (record.type === 'attributes') return containsPicker(record.target)
             return Array.from(record.addedNodes).some(containsPicker) || Array.from(record.removedNodes).some(containsPicker)
@@ -1410,15 +1460,18 @@ window.__ModuleLoader__.load({
       }
     }
 
+    const MAX_HOST_RESTORES = 5
+
     // Keep exactly one portal host per native menu. The first registered anchor
     // owns it, and another mounted anchor takes over if the catalog removes it.
     function registerNativePicker(menu, setTarget) {
+      if (!menu || !menu.ownerDocument || typeof menu.ownerDocument.createElement !== 'function') return function () {}
       let entry = nativePickerMenus.get(menu)
       if (!entry) {
         const element = menu.ownerDocument.createElement('div')
         element.setAttribute('data-dsh-model-info-native-host', '')
         menu.appendChild(element)
-        entry = { target: { element: element, menu: menu }, anchors: new Set(), owner: null }
+        entry = { target: { element: element, menu: menu }, anchors: new Set(), owner: null, restores: 0 }
         nativePickerMenus.set(menu, entry)
       }
       entry.anchors.add(setTarget)
@@ -1442,12 +1495,16 @@ window.__ModuleLoader__.load({
 
     function restoreNativePickerHost(menu) {
       const entry = nativePickerMenus.get(menu)
-      if (entry && entry.target.element.parentNode !== menu) menu.appendChild(entry.target.element)
+      if (!entry || isDetached(menu)) return
+      if (entry.target.element.parentNode === menu) return
+      if (entry.restores >= MAX_HOST_RESTORES) return
+      entry.restores++
+      menu.appendChild(entry.target.element)
     }
 
     function NativePickerBridge(props) {
       const anchor = React.useRef(null)
-      const targetPair = React.useState(null)
+      const [target, setTarget] = React.useState(null)
       React.useLayoutEffect(function () {
         if (!createPortal || !props.directory || !props.directoryController) return
         let currentMenu = null
@@ -1460,12 +1517,14 @@ window.__ModuleLoader__.load({
             return
           }
           if (unregister) {
-            targetPair[1](null)
-            unregister()
+            const release = unregister
+            unregister = null
+            setTarget(null)
+            release()
           }
           currentMenu = menu
-          unregister = menu ? registerNativePicker(menu, targetPair[1]) : null
-          if (!menu) targetPair[1](null)
+          unregister = menu ? registerNativePicker(menu, setTarget) : null
+          if (!menu) setTarget(null)
         }
         refreshMenu()
         const doc = anchor.current ? anchor.current.ownerDocument : typeof document !== 'undefined' ? document : null
@@ -1475,7 +1534,6 @@ window.__ModuleLoader__.load({
           if (unregister) unregister()
         }
       }, [props.directory, props.directoryController])
-      const target = targetPair[0]
       return React.createElement(React.Fragment, null,
         React.createElement('span', { ref: anchor, hidden: true, 'data-dsh-mi-native-anchor': '' }),
         target ? createPortal(React.createElement(NativePickerContent, Object.assign({}, props, {
@@ -1521,22 +1579,18 @@ window.__ModuleLoader__.load({
         if (!ctx.locale || typeof ctx.locale.resolveText !== 'function') return null
         return ctx.locale.resolveText(value)
       }
-      const nativeEffortMenuLabel = function () {
-        if (!ctx.locale || typeof ctx.locale.bind !== 'function') return ''
-        return ctx.locale.bind('model')('menu.effort')
+      const modelLocale = function (key) {
+        try {
+          if (ctx.locale && typeof ctx.locale.bind === 'function') return text(ctx.locale.bind('model')(key))
+        } catch (_) {}
+        return ''
       }
-      const nativeModelMenuLabel = function () {
-        if (!ctx.locale || typeof ctx.locale.bind !== 'function') return ''
-        return ctx.locale.bind('model')('menu.model')
-      }
-      let accountProviderName = ''
-      try {
-        if (ctx.locale && typeof ctx.locale.bind === 'function') accountProviderName = ctx.locale.bind('model')('provider.account')
-      } catch (_) {}
+      const nativeEffortMenuLabel = function () { return modelLocale('menu.effort') }
+      const nativeModelMenuLabel = function () { return modelLocale('menu.model') }
       function sessionFace(sessionId) {
         const face = {
           translate: function (key) { return translateMessage(ctx.locale, key) },
-          resolveBadgeText: resolveBadgeText, accountProviderName: accountProviderName,
+          resolveBadgeText: resolveBadgeText, accountProviderName: modelLocale('provider.account'),
         }
         try {
           const directory = ctx.modelDirectories.directoryFor(sessionId)
@@ -1545,7 +1599,7 @@ window.__ModuleLoader__.load({
           face.directory = directory.store
           face.directoryController = directory
         } catch (error) {
-          try { console.warn('[dsh-model-info] 无法读取会话模型目录：', error) } catch (_) {}
+          warn('无法读取会话模型目录：', error)
         }
         return face
       }
@@ -1572,7 +1626,7 @@ window.__ModuleLoader__.load({
               }, EffortMenuItem)
             })
           } catch (error) {
-            try { console.warn('[dsh-model-info] 推理菜单入口注册失败：', error) } catch (_) {}
+            warn('推理菜单入口注册失败：', error)
           }
           let removePickerPane
           let removePickerItem
@@ -1591,55 +1645,53 @@ window.__ModuleLoader__.load({
           } catch (error) {
             if (typeof removePickerPane === 'function') removePickerPane()
             removePickerPane = null
-            try { console.warn('[dsh-model-info] 模型选择器注册失败：', error) } catch (_) {}
+            warn('模型选择器注册失败：', error)
           }
           return function () {
-            try {
-              if (typeof removePickerItem === 'function') removePickerItem()
-              if (typeof removePickerPane === 'function') removePickerPane()
-              if (typeof removeItem === 'function') removeItem()
-            } finally {
-              if (typeof removePane === 'function') removePane()
+            const disposers = [removePickerItem, removePickerPane, removeItem, removePane]
+            for (let i = 0; i < disposers.length; i++) {
+              if (typeof disposers[i] !== 'function') continue
+              try { disposers[i]() } catch (error) { warn('清理菜单注册失败：', error) }
             }
           }
         })
       } catch (error) {
-        try { console.warn('[dsh-model-info] 推理菜单注册失败：', error) } catch (_) {}
+        warn('推理菜单注册失败：', error)
       }
       try {
         ctx.slots.inject(SLOT_NAME, function () {
           try {
             return ctx.slots.register({
-              name: SLOT_NAME,
-              id: PLUGIN_ID,
-              inject: function (sessionId) {
-                return Object.assign(sessionFace(sessionId), {
-                  resolveBadgeText: resolveBadgeText,
-                })
-              },
+              name: SLOT_NAME, id: PLUGIN_ID, inject: sessionFace,
             }, ModelInfoLabel)
           } catch (error) {
             // A label conflict must never block the native model selector.
-            try { console.warn('[dsh-model-info] label registration failed:', error) } catch (_) {}
+            warn('label registration failed:', error)
             return function () {}
           }
         })
       } catch (error) {
-        try { console.warn('[dsh-model-info] slot injection failed:', error) } catch (_) {}
+        warn('slot injection failed:', error)
       }
     }
 
     // Exported for the offline test harness only; not part of the public API.
-    if (window.__DSH_MODEL_INFO_TEST__) exports.__test = {
+    if (typeof window !== 'undefined' && window.__DSH_MODEL_INFO_TEST__ === true) exports.__test = {
       PLUGIN_ID: PLUGIN_ID,
       SLOT_NAME: SLOT_NAME,
       STYLE_TEXT: STYLE_TEXT,
       translateMessage: translateMessage,
+      errorTextOf: errorTextOf,
+      formatDirectoryError: formatDirectoryError,
+      matchesId: matchesId,
+      catalogModel: catalogModel,
       hideNativeEffortRow: hideNativeEffortRow,
       pickerGroups: pickerGroups,
       isCliGroup: isCliGroup,
       registerNativePicker: registerNativePicker,
+      restoreNativePickerHost: restoreNativePickerHost,
       observeNativePickerAnchor: observeNativePickerAnchor,
+      NativePickerContent: NativePickerContent,
       pickerMatches: pickerMatches,
       pickerModels: pickerModels,
       ModelPickerItem: ModelPickerItem,

@@ -272,3 +272,185 @@ test('native entry remains available when its label is ambiguous', () => {
   assert.deepEqual(availability, [])
   cleanup()
 })
+
+test('directory errors format objects safely and ignore malformed failure entries', () => {
+  const harness = createHarness()
+  const props = {
+    directory: { getSnapshot: () => ({
+      groups, status: 'error', error: new Error('network down'),
+      failures: [null, undefined, { id: 'p1' }, { name: 'P2' }, 'raw'],
+    }) },
+    dismiss: assert.fail, reportFailure: assert.fail,
+  }
+  const tree = harness.render(props)
+  const statuses = nodes(tree, node => node.props.role === 'status')
+  assert.ok(statuses.some(node => node.children.includes('network down')))
+  assert.equal(harness.api.formatDirectoryError({
+    status: 'ready', error: 'stale', failures: [null, { name: 'Alpha' }, { id: 'beta' }, 'gamma'],
+  }), 'Alpha, beta, gamma')
+  assert.equal(harness.api.formatDirectoryError({ status: 'error', error: { code: 'ERR' }, failures: [] }), 'ERR')
+  assert.equal(harness.api.formatDirectoryError({ status: 'error', error: {}, failures: [] }), '')
+  const fallbackTree = harness.render({
+    directory: { getSnapshot: () => ({ groups, status: 'error', error: {}, failures: [] }) },
+    dismiss: assert.fail, reportFailure: assert.fail,
+  })
+  assert.ok(nodes(fallbackTree, node => node.props.role === 'status').some(node => node.children.includes('会话模型目录不可用')))
+  harness.unmount()
+})
+
+test('chooseModel ignores superseded results and formats string errors', async () => {
+  let revision = 1
+  let resolveFirst
+  let dismissed = 0
+  const errors = []
+  const harness = createHarness()
+  const firstTree = harness.render({
+    directory: { getSnapshot: () => ({ groups, current: { provider: 'zto', model: 'shared' }, status: 'ready' }) },
+    directoryController: { select: () => new Promise(done => { resolveFirst = done }) },
+    getEffortRevision: () => revision,
+    dismiss: () => { dismissed++ }, reportFailure: err => errors.push(err),
+  })
+  nodes(firstTree, n => n.type === 'button' && n.props.key === JSON.stringify(['zto', 'mini']))[0].props.onClick()
+  revision = 2
+  resolveFirst({ ok: true })
+  await new Promise(done => setImmediate(done))
+  assert.equal(dismissed, 0)
+  assert.deepEqual(errors, [])
+  const secondTree = harness.render({
+    directory: { getSnapshot: () => ({ groups, current: { provider: 'zto', model: 'shared' }, status: 'ready' }) },
+    directoryController: { select: async () => ({ ok: false, error: 'string failure' }) },
+    getEffortRevision: () => revision,
+    dismiss: () => { dismissed++ }, reportFailure: err => errors.push(err),
+  })
+  nodes(secondTree, n => n.type === 'button' && n.props.key === JSON.stringify(['zto', 'mini']))[0].props.onClick()
+  await new Promise(done => setImmediate(done))
+  assert.deepEqual(errors, ['string failure'])
+  harness.unmount()
+})
+
+test('showCli syncs across same-page panes and ignores foreign storageArea events', () => {
+  const listeners = new Set()
+  let stored = 'false'
+  const storage = { getItem: () => stored, setItem: (_key, value) => { stored = value } }
+  const otherStorage = {}
+  const slots = [[], []]
+  const cleanups = []
+  let active = 0
+  let cursor = 0
+  const mountedFlags = [true, true]
+  const react = {
+    useCallback: fn => fn,
+    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+    useState(initial) {
+      const store = slots[active]
+      const index = cursor++
+      if (!(index in store)) store[index] = typeof initial === 'function' ? initial() : initial
+      return [store[index], value => { store[index] = value }]
+    },
+    useRef(initial) {
+      const store = slots[active]
+      const index = cursor++
+      if (!(index in store)) store[index] = { current: initial }
+      return store[index]
+    },
+    useLayoutEffect(effect) {
+      if (mountedFlags[active]) {
+        const cleanup = effect()
+        if (cleanup) cleanups.push(cleanup)
+      }
+    },
+    createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+  }
+  let entry
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  runInNewContext(source, { window: {
+    localStorage: storage,
+    addEventListener: (_type, cb) => listeners.add(cb),
+    removeEventListener: (_type, cb) => listeners.delete(cb),
+    __DSH_MODEL_INFO_TEST__: true,
+    __ModuleLoader__: { load: value => { entry = value } },
+  }, console, Promise })
+  const api = entry.factory(name => name === 'react' ? react : {}).__test
+  const renderPane = idx => {
+    active = idx; cursor = 0
+    const tree = api.ModelPickerPane({
+      directory: { getSnapshot: () => ({ groups, status: 'ready' }) },
+      dismiss: assert.fail, reportFailure: assert.fail,
+    })
+    mountedFlags[idx] = false
+    return tree
+  }
+  const toggleOf = tree => nodes(tree, n => n.props['data-picker-show-cli'] === '')[0]
+  const paneA = renderPane(0)
+  const paneB = renderPane(1)
+  assert.equal(listeners.size, 1)
+  assert.equal(toggleOf(paneA).props.checked, false)
+  assert.equal(toggleOf(paneB).props.checked, false)
+  toggleOf(paneA).props.onChange({ target: { checked: true } })
+  assert.equal(toggleOf(renderPane(1)).props.checked, true)
+  const [sharedListener] = listeners
+  sharedListener({ key: 'dsh-model-info.show-cli', newValue: 'false', storageArea: otherStorage })
+  assert.equal(toggleOf(renderPane(0)).props.checked, true)
+  sharedListener({ key: 'dsh-model-info.show-cli', newValue: 'false', storageArea: storage })
+  assert.equal(toggleOf(renderPane(0)).props.checked, false)
+  assert.equal(toggleOf(renderPane(1)).props.checked, false)
+  for (const cleanup of cleanups) cleanup()
+  assert.equal(listeners.size, 0)
+})
+
+test('native picker guards missing ownerDocument, skips leaf querySelector, caps restores, and uses ownerDocument to close', () => {
+  const { api } = createHarness()
+  assert.doesNotThrow(() => api.registerNativePicker({ ownerDocument: null }, assert.fail)())
+  let appended = 0
+  const host = { parentNode: null, setAttribute() {} }
+  const menu = {
+    id: 'menu-1', isConnected: true, children: [],
+    ownerDocument: { createElement: () => host },
+    appendChild(el) { appended++; el.parentNode = this; this.children.push(el) },
+    removeChild(el) { this.children.splice(this.children.indexOf(el), 1); el.parentNode = null },
+  }
+  const off = api.registerNativePicker(menu, () => {})
+  for (let i = 0; i < 10; i++) {
+    host.parentNode = null
+    api.restoreNativePickerHost(menu)
+  }
+  assert.equal(appended, 6)
+  menu.isConnected = false
+  host.parentNode = null
+  api.restoreNativePickerHost(menu)
+  assert.equal(appended, 6)
+  off()
+
+  let observer
+  class Observer {
+    constructor(callback) { this.callback = callback; observer = this }
+    observe() {}
+    disconnect() { this.disconnected = true }
+  }
+  const obsApi = createHarness({}, { MutationObserver: Observer }).api
+  const doc = { documentElement: {} }
+  const calls = []
+  const offObs = obsApi.observeNativePickerAnchor(doc, () => calls.push('hit'))
+  let queries = 0
+  observer.callback([{
+    type: 'childList',
+    addedNodes: [{ nodeType: 1, childElementCount: 0, matches: () => false, querySelector: () => { queries++; return null } }],
+    removedNodes: [],
+  }])
+  assert.equal(queries, 0)
+  assert.deepEqual(calls, [])
+  offObs()
+
+  let clicked = 0
+  const disabledBtn = { disabled: true, getAttribute: () => 'menu-1', click: () => assert.fail('disabled button clicked') }
+  const enabledBtn = { disabled: false, getAttribute: () => 'menu-1', click: () => { clicked++ } }
+  const ownerDoc = { querySelectorAll: () => [disabledBtn, enabledBtn] }
+  const content = api.NativePickerContent({
+    menu: { id: 'menu-1', ownerDocument: ownerDoc },
+    target: { querySelector: () => null },
+    directory: { getSnapshot: () => ({ groups, status: 'ready' }) },
+  })
+  content.props.onKeyDown({ key: 'Escape', defaultPrevented: false, stopPropagation() {}, preventDefault() {} })
+  assert.equal(clicked, 1)
+  assert.match(api.STYLE_TEXT, /\.dsh-mi-columns\s*\{[^}]*height:\s*min\(250px,\s*48vh\)/)
+})
