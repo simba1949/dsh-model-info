@@ -23,7 +23,6 @@ window.__ModuleLoader__.load({
     const MESSAGES = {
       effort: { en: 'Reasoning effort', zh: '推理等级' },
       defaultEffort: { en: 'Default', zh: 'Default' },
-      unavailable: { en: 'This effort is not configured by the adapter', zh: '当前适配器未配置此等级' },
       noDirectory: { en: 'Session model directory unavailable', zh: '会话模型目录不可用' },
       saveFailed: { en: 'Could not save reasoning effort', zh: '推理等级保存失败' },
       unconfigured: { en: 'The adapter does not configure this effort', zh: '当前模型的适配器未配置此等级' },
@@ -347,10 +346,8 @@ window.__ModuleLoader__.load({
 
         const reasoning = model.reasoning
         if (!reasoning || typeof reasoning !== 'object') return ''
-        let effortId = current.reasoningEffort
-        if (effortId === undefined || effortId === null || effortId === '') effortId = reasoning.defaultEffort
-        if (effortId === undefined || effortId === null || effortId === '') return ''
-        if (!allowedEffort(current, model, effortId)) return ''
+        const effortId = supportedEffortId(model, current.reasoningEffort || reasoning.defaultEffort)
+        if (!effortId) return ''
 
         const efforts = Array.isArray(reasoning.efforts) ? reasoning.efforts : []
         for (let i = 0; i < efforts.length; i++) {
@@ -392,30 +389,17 @@ window.__ModuleLoader__.load({
 
     function effortId(id) {
       const value = text(id)
-      return value && value.length <= 128 && !effortIsOff(value) ? value : ''
+      return value.length <= 128 ? value : ''
     }
 
     function declaredEfforts(model) {
       const efforts = model && model.reasoning && model.reasoning.efforts
-      if (!Array.isArray(efforts) || !efforts.length) return null
-      return efforts.filter(function (entry) { return entry && effortId(entry.id) })
-    }
-
-    // The adapter advertises efforts in ascending order.
-    function lowestDeclaredEffort(model) {
-      const efforts = declaredEfforts(model)
-      return efforts && efforts.length ? efforts[0].id : ''
+      return Array.isArray(efforts) ? efforts.filter(function (entry) { return entry && effortId(entry.id) }) : []
     }
 
     function sameEffort(left, right) {
       return !!left && !!right && (left === right
         || (!!effortKind(left) && effortKind(left) === effortKind(right)))
-    }
-
-    function allowedEffort(selection, model, id) {
-      if (!selection || !model || !effortId(id)) return false
-      const declared = declaredEfforts(model)
-      return !!declared && declared.some(function (entry) { return sameEffort(entry.id, id) })
     }
 
     // Rank the supported levels so a missing preference falls back to the lowest.
@@ -456,34 +440,29 @@ window.__ModuleLoader__.load({
 
     function selectionWithEffort(selection, model, currentEffort) {
       if (!selection || !model) return selection
-      const levels = policyLevels(selection, model)
-      if (!effortId(currentEffort)) {
-        currentEffort = lowestDeclaredEffort(model)
+      const wanted = effortId(currentEffort)
+      if (effortIsOff(wanted)) {
+        const offered = menuEffortIds(selection.provider, model)
+        const exact = supportedEffortId(model, wanted)
+        const off = offered.includes(exact) ? exact : offered.find(effortIsOff)
+        if (off) return selectionWithId(selection, off)
       }
-      const chosen = currentEffort ? downgradeEffort(levels, currentEffort) : ''
-      return chosen ? selectionWithId(selection, effortRequestId(model, chosen)) : withoutReasoningEffort(selection)
+      // The adapter advertises efforts in ascending order.
+      const levels = policyLevels(model)
+      const preference = wanted && !effortIsOff(wanted) ? wanted : levels[0]
+      const chosen = preference ? downgradeEffort(levels, preference) : ''
+      return chosen ? selectionWithId(selection, chosen) : withoutReasoningEffort(selection)
     }
 
     function selectionWithId(selection, id) {
       return Object.assign({}, selection, { reasoningEffort: id })
     }
 
-    function effortRequestId(model, id) {
-      const declared = declaredEfforts(model)
-      const match = declared && (declared.find(function (entry) { return entry.id === id })
-        || declared.find(function (entry) { return sameEffort(entry.id, id) }))
-      return match ? match.id : ''
-    }
-
-    // An explicit request may include an adapter's "off" level even though
-    // the picker hides it. Preserve the adapter's exact wire ID.
+    // Preserve the adapter's exact ID for explicit selections and labels.
     function supportedEffortId(model, id) {
-      const wanted = text(id)
-      const efforts = model && model.reasoning && model.reasoning.efforts
-      if (!wanted || wanted.length > 128 || !Array.isArray(efforts)) return ''
-      const valid = efforts.filter(function (entry) {
-        return entry && text(entry.id) && text(entry.id).length <= 128
-      })
+      const wanted = effortId(id)
+      if (!wanted) return ''
+      const valid = declaredEfforts(model)
       const match = valid.find(function (entry) { return entry.id === wanted })
         || valid.find(function (entry) {
           return sameEffort(entry.id, wanted)
@@ -500,10 +479,10 @@ window.__ModuleLoader__.load({
 
     // The host may refresh adapter metadata after the browser catalog was loaded.
     // Retry only an explicit effort rejection, then let the adapter choose its default.
-    function lowerEffortCandidates(model, selection, requested) {
+    function lowerEffortCandidates(model, requested) {
       const ceiling = effortRank(requested)
       if (ceiling === null) return []
-      return policyLevels(selection, model).filter(function (id) {
+      return policyLevels(model).filter(function (id) {
         const rank = effortRank(id)
         return rank !== null && rank < ceiling
       }).sort(function (a, b) { return effortRank(b) - effortRank(a) })
@@ -544,19 +523,21 @@ window.__ModuleLoader__.load({
           if (explicitEffort) {
             args[0] = selectionWithId(selection, explicitEffort)
           } else if (previous && !sameModel(previous, selection) && targetModel) {
-            args[0] = selectionWithEffort(selection, targetModel, previous.reasoningEffort)
+            let previousEffort = effortId(previous.reasoningEffort)
+            if (!previousEffort) {
+              previousEffort = modelEffortContext(snapshot).selected
+            }
+            args[0] = selectionWithEffort(selection, targetModel, previousEffort)
           } else if (!previous && targetModel) {
             args[0] = selectionWithEffort(selection, targetModel, '')
           } else if (targetModel && selection.reasoningEffort !== undefined) {
-            args[0] = allowedEffort(selection, targetModel, selection.reasoningEffort)
-              ? selectionWithId(selection, effortRequestId(targetModel, selection.reasoningEffort))
-              : selectionWithEffort(selection, targetModel, selection.reasoningEffort)
+            args[0] = selectionWithEffort(selection, targetModel, selection.reasoningEffort)
           }
           // Preserve an explicit effort choice for the current model. Only model
           // switches may downgrade automatically; a rejected manual choice must surface.
           if (targetModel && args[0].reasoningEffort && !explicitEffort && !sameModel(previous, selection)) {
             const requested = args[0].reasoningEffort
-            const attempts = [args[0]].concat(lowerEffortCandidates(targetModel, args[0], requested).map(function (id) {
+            const attempts = [args[0]].concat(lowerEffortCandidates(targetModel, requested).map(function (id) {
               return selectionWithId(args[0], id)
             }))
             attempts.push(withoutReasoningEffort(args[0]))
@@ -685,9 +666,18 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function policyLevels(selection, model) {
-      const declared = declaredEfforts(model)
-      return declared ? declared.map(function (entry) { return entry.id }) : []
+    function policyLevels(model) {
+      return declaredEfforts(model).filter(function (entry) { return !effortIsOff(entry.id) })
+        .map(function (entry) { return entry.id })
+    }
+
+    function menuEffortIds(provider, model) {
+      // Match the native menu: only the built-in routes hide a non-default `off`.
+      const hidesOff = provider === 'deepseek-account' || provider === 'deepseek-official'
+      const defaultEffort = model && model.reasoning && model.reasoning.defaultEffort
+      return declaredEfforts(model).map(function (entry) { return entry.id }).filter(function (id) {
+        return !hidesOff || id !== 'off' || defaultEffort === id
+      })
     }
 
     function levelName(id, model) {
@@ -701,23 +691,9 @@ window.__ModuleLoader__.load({
     function modelEffortContext(state) {
       const selection = state && state.current
       const model = catalogModel(state, selection)
-      return { selection: selection, model: model, levels: selection && model ? policyLevels(selection, model) : [] }
-    }
-
-    function effectivePolicyEffort(state) {
-      const context = modelEffortContext(state)
-      const explicit = supportedEffortId(context.model, context.selection && context.selection.reasoningEffort)
-      if (explicit) return explicit
-      if (!context.levels.length) return ''
-      const current = context.selection.reasoningEffort
-        || (context.model.reasoning && context.model.reasoning.defaultEffort)
-      return context.levels.find(function (id) { return sameEffort(id, current) }) || ''
-    }
-
-    function effortApplication(state, wanted) {
-      const context = modelEffortContext(state)
-      if (!context.selection || !context.model) return ''
-      return effortRequestId(context.model, wanted)
+      const defaultEffort = model && model.reasoning && model.reasoning.defaultEffort
+      const selected = supportedEffortId(model, (selection && selection.reasoningEffort) || defaultEffort)
+      return { selection: selection, model: model, defaultEffort: defaultEffort, selected: selected }
     }
 
     const PICKER_KEY = 'dsh-model-info-picker'
@@ -1060,7 +1036,6 @@ window.__ModuleLoader__.load({
       const row = React.useRef(null)
       const [ready, setReady] = React.useState(false)
       const getLabel = props.nativeEffortMenuLabel
-      const level = effectivePolicyEffort(state)
       const context = modelEffortContext(state)
       const visible = !!context.model
       React.useLayoutEffect(function () {
@@ -1071,7 +1046,7 @@ window.__ModuleLoader__.load({
       const label = messageFor(props.translate, 'effort')
       return renderMenuEntry({
         rowRef: row, ready: ready, locked: props.locked, paneKey: 'dsh-model-info-effort',
-        label: label, value: levelName(level, context.model) || messageFor(props.translate, 'defaultEffort'),
+        label: label, value: levelName(context.selected, context.model) || messageFor(props.translate, 'defaultEffort'),
         onClick: function () { props.openPane({ key: 'dsh-model-info-effort', title: label }) },
       })
     }
@@ -1079,8 +1054,9 @@ window.__ModuleLoader__.load({
     function EffortMenuPane(props) {
       const state = useDirectoryState(props.directory)
       const context = modelEffortContext(state)
-      const selected = effectivePolicyEffort(state)
-      const [saving, setSaving] = React.useState(false)
+      const selected = context.selected
+      const [savingLevel, setSavingLevel] = React.useState(null)
+      const saving = savingLevel !== null
       const mounted = React.useRef(true)
       React.useLayoutEffect(function () {
         mounted.current = true
@@ -1089,12 +1065,7 @@ window.__ModuleLoader__.load({
       const choose = function (level) {
         if (props.locked || saving || !context.selection) return
         const useDefault = level === ''
-        const actual = useDefault ? '' : effortApplication(state, level)
-        if (!actual && !useDefault) {
-          props.reportFailure(messageFor(props.translate, 'unconfigured') + ': ' + levelName(level, context.model))
-          return
-        }
-        if (useDefault ? !context.selection.reasoningEffort : sameEffort(actual, selected)) {
+        if (useDefault ? !context.selection.reasoningEffort : level === selected) {
           props.dismiss()
           return
         }
@@ -1102,8 +1073,8 @@ window.__ModuleLoader__.load({
           props.reportFailure(messageFor(props.translate, 'noDirectory'))
           return
         }
-        setSaving(true)
-        const selection = useDefault ? withoutReasoningEffort(context.selection) : selectionWithId(context.selection, actual)
+        setSavingLevel(level)
+        const selection = useDefault ? withoutReasoningEffort(context.selection) : selectionWithId(context.selection, level)
         submitSelection(
           props, mounted, selection,
           function (error) {
@@ -1111,18 +1082,33 @@ window.__ModuleLoader__.load({
               ? messageFor(props.translate, 'unconfigured') + ': ' + levelName(level, context.model)
               : errorTextOf(error, messageFor(props.translate, 'saveFailed'))
           },
-          function () { if (mounted.current) setSaving(false) }
+          function () { if (mounted.current) setSavingLevel(null) }
         )
       }
-      const levels = context.levels.length ? context.levels : ['']
+      const provider = context.selection && context.selection.provider
+      const levels = menuEffortIds(provider, context.model)
+      if (!levels.length) levels.push('')
+      else if (!context.defaultEffort && levels.every(effortIsOff)) levels.unshift('')
+      const focused = levels.includes(selected) ? selected : levels[0]
+      const disabled = !!(props.locked || saving || !context.selection)
       const rows = levels.map(function (level) {
-        const unavailable = level !== '' && !effortApplication(state, level)
+        // Keep the pending row focusable so a failed save can be retried by keyboard.
+        const pending = savingLevel === level
         return React.createElement('button', {
           key: level || 'provider-default', type: 'button', role: 'menuitemradio',
-          'aria-checked': level ? sameEffort(selected, level) : !context.selection || !context.selection.reasoningEffort,
-          disabled: props.locked || saving || unavailable,
-          title: unavailable ? messageFor(props.translate, 'unavailable') : undefined,
+          'aria-checked': level ? selected === level : !context.selection || !context.selection.reasoningEffort,
+          disabled: disabled && !pending,
+          'aria-disabled': pending || undefined,
+          autoFocus: !disabled && level === focused,
           className: 'dsh-model-info-effort-option', onClick: function () { choose(level) },
+          onKeyDown: function (event) {
+            if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+              || event.defaultPrevented || (event.nativeEvent && event.nativeEvent.isComposing)) return
+            // The host closes custom detail panes on Tab unless the row handles it.
+            event.preventDefault()
+            event.stopPropagation()
+            if (!event.repeat) choose(level)
+          },
         }, level ? levelName(level, context.model) : messageFor(props.translate, 'defaultEffort'))
       })
       return React.createElement('div', { 'data-dsh-model-info-effort-pane': '' }, rows)
@@ -1346,7 +1332,7 @@ window.__ModuleLoader__.load({
         && matchesId(state.current.provider, providerId)
         && matchesId(state.current.model, modelId)
       )
-      const chosenLevel = stateMatches ? effectivePolicyEffort(state) : ''
+      const chosenLevel = stateMatches ? modelEffortContext(state).selected : ''
       if (chosenLevel) {
         info.parts.reasoning = levelName(chosenLevel, props.model)
       } else if (stateMatches) {

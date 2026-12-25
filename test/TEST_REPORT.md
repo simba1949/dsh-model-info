@@ -1,49 +1,37 @@
-# dsh-model-info 0.0.6 测试报告
+# dsh-model-info 0.0.7 测试报告
 
 ## 环境与结论
 
-- 测试时间：2026-12-19 13:12–13:15（Asia/Shanghai）。
-- 源码版本：`d9eef56`，清单中的 `version` 和 `dsh.version` 均为 `0.0.6`。
-- 环境：Windows，Node.js `v24.18.0`，npm `12.2.3`，DSH 内置 pnpm `11.28.5`。
-- Desktop 已安装 0.0.6，模型菜单选择 Agnes 3.0 Flash 后，实际请求返回预期文本。代码审查结果见下文。
-
-## 安装与文件校验
-
-已安装包版本为 `0.0.6`，profile 的 `dsh.profile.bundles` 包含该插件。六个发布文件与工作区逐一比较 SHA-256，均一致。以下列出入口和配置文件的哈希。
-
-| 文件 | 工作区与安装文件 SHA-256 |
-| --- | --- |
-| `client.js` | `C98BA233E4FCD8407C4BF032D2BD8EF6F32074B0567F528EBD1EB6A30C9F3673` |
-| `index.js` | `2E8D1A3D124168CF345973ABFD20E3EE7BC7633814F9178B31704C25B8EE73C1` |
-| `package.json` | `2D8B0D826A4352453ADD1F8A14E553A2A4A5F576F03FBA27C309DF7C67E0A590` |
-| `cordis.patch.yml` | `C2C50C42BA0696DF82527987DD3483FB44737F783C80BBE1F4D761641A577986` |
-
-## 实际模型请求
-
-Desktop 输入框在发送前显示 `Agnes · Agnes 3.0 Flash · Default`。
-
-- 请求：`这是一次模型连接测试。请仅回复：AGNES_FLASH_OK`
-- 响应：`AGNES_FLASH_OK`
-- 界面显示已完成，用时 8 秒。此次请求验证了界面选择和返回结果，未独立核验服务端路由。
+- 测试日期：2026-12-25（Asia/Shanghai）。
+- 源码版本：`0.0.7`，`package.json` 与 `dsh.version` 一致。工作分支为 `feature-0.0.7`。
+- 环境：Windows，DeepSeek Harness Desktop 与内置 CLI `0.3.0-rc.5`，Node.js `v24.18.0`，npm `12.2.3`，内置 pnpm `11.28.5`。
+- `npm run check` 通过，`npm test` 48 项全部通过，`npm pack --dry-run --json` 包含 7 个发布文件。
+- Desktop 和 Web 均在隔离 profile 中安装 0.0.7 并完成实际界面操作。两个 profile 的 7 个发布文件都与工作区 SHA-256 一致。
 
 ## 自动化与打包
 
 | 检查 | 结果 |
 | --- | --- |
-| `npm run check` | 通过，两个入口语法检查成功 |
-| `npm test` | 46 项通过，失败 0 |
-| `npm pack --dry-run --json` | 通过，版本 0.0.6，6 个文件；压缩 82,524 B，解压 170,137 B |
+| `npm run check` | 通过 |
+| `npm test` | 48 项通过，失败 0 |
+| `npm pack --dry-run --json` | 通过，版本 0.0.7，7 个文件；压缩 214,209 B，解压 334,984 B |
+| `git diff --check` | 通过 |
 
-## 代码审查与验证范围
+## DeepSeek Harness 界面验证
 
-使用 Open Code Review 委派模式，以 0.0.6 发布提交 `d9eef56` 为基准获取文件清单和规则，由当前会话审查差异及相关实现。提交涉及 7 个文件，6 个可审文件均已审查，跳过 1 个：`README.md`（OCR 不支持该扩展名）。可审文件覆盖率为 100%（6/6），按提交全部文件计算为 85.7%（6/7）。本次报告改动另行逐行核对；OCR 同样将其标为不支持。
+Desktop 与 Web 使用隔离的 `fixture-gateway` 模型目录和本机 loopback 模拟服务验证。模型选项包含 Alpha 的 `Off`、`Low`、`High`、`Max`，Gamma 的 `Off`、`Low`、`High`，Beta 与 Delta 不提供 `Off`。
 
-审查覆盖模型选择与推理等级继承、请求失败和并发处理、菜单挂载与清理、CLI 偏好同步、标签与团队状态、发布配置及回归测试。未发现需阻止交付的缺陷。
+- `Tab` 可确认当前聚焦档位。模拟服务首次拒绝 Alpha 的 `Off` 后，界面保留焦点并显示失败提示，再按 `Tab` 重试成功。
+- 当前档位为默认 `Off` 且会话未保存等级时，切换到支持 `Off` 的 Gamma 仍提交 `Off`。切换到不支持 `Off` 的 Beta 后回退到 `Low`。
+- 从 Alpha 的 `Max` 切到 Beta 时降到 `High`。Delta 首次拒绝 `High` 后，插件重试 `Low` 并成功。
+- Desktop 与 Web 的 Alpha `Off` 请求均省略 `reasoning_effort`，本机模拟服务返回 `RC5_FIX_OK`。
 
-### 安全性
+![DeepSeek Harness 0.3.0-rc.5 Desktop 中的模型菜单与 Off 档](./screenshots/0.0.7-rc5-desktop.png)
 
-- 模型名称、徽标和错误文本通过 React 文本节点显示；样式通过 `textContent` 注入。未发现将这些字段写入 HTML 或作为代码执行的路径。
-- 本地存储仅保存 CLI 显示偏好。目录和团队状态查询对部分空值及对象原型键做了防护；选择请求由宿主目录处理。
-- **低风险提示**：`client.js` 的错误提示和日志会使用宿主提供的错误消息或对象。若宿主错误包含凭据等敏感信息，可能出现在界面或控制台。此次未发现实际泄露证据；可在后续加强错误脱敏。
+截图在 2026-12-25 15:50（Asia/Shanghai）从完成态的 Desktop 菜单捕获。图中的 Fixture Gateway 和模型只用于隔离测试，实际请求发送到本机模拟服务。
 
-安全结论基于源码审查及上述测试。宿主服务、供应商服务和运行环境的安全性不在本次代码审查范围内。
+## 代码审查
+
+使用 Open Code Review 委托模式审查提交前工作区。OCR 覆盖 `client.js`、`package.json` 和两个测试文件，共 4 个可审文件。README、测试报告和 PNG 截图因格式不受 OCR 支持而排除，另行人工检查。总计 7 个变更文件全部审查，跳过 0 个。没有未解决的高、中级问题。
+
+审查重点包括默认和显式 `Off` 的继承、目标能力降档、`Tab` 保存失败后的焦点与重试、官方 DeepSeek 路由行为、版本号同步及打包配置。
