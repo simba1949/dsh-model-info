@@ -23,23 +23,11 @@ dsh plugin --profile desktop add git+https://github.com/simba1949/dsh-model-info
 
 重新打开 Desktop，在「插件」页确认 `dsh-model-info` 已启用。
 
-卸载：
+## 卸载
 
 ```powershell
 dsh plugin --profile desktop remove dsh-model-info
 ```
-
-### Windows 找不到 `dsh`
-
-如果 PowerShell 中 `Get-Command dsh` 找不到命令，请直接使用 Desktop 随附的 `dsh.cmd`。将示例中的安装目录替换为本机 `DeepSeek Harness.exe` 所在目录。
-
-```powershell
-$dshCli = 'D:\AI\Agent\DeepSeekHarness\resources\runtime\cli\bin\dsh.cmd'
-& $dshCli --version
-& $dshCli plugin --profile desktop add git+https://github.com/simba1949/dsh-model-info.git
-```
-
-卸载时运行 `& $dshCli plugin --profile desktop remove dsh-model-info`。
 
 ## 使用
 
