@@ -249,10 +249,9 @@ test('registration failure is swallowed so the native selector continues', () =>
 })
 
 test('effort policies use only declared catalog levels', () => {
-  assert.deepEqual(api.policyLevels({ provider: 'zto', model: 'deepseek-v4' }, { id: 'deepseek-v4' }), [])
+  assert.deepEqual(api.policyLevels({ id: 'deepseek-v4' }), [])
   const model = { id: 'mini', reasoning: { efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }] } }
-  assert.deepEqual(api.policyLevels({ provider: 'zto', model: 'mini' }, model), ['low', 'high'])
-  assert.deepEqual(api.policyLevels({ provider: 'p', model: 'unknown' }, { id: 'unknown' }), [])
+  assert.deepEqual(api.policyLevels(model), ['low', 'high'])
   assert.equal(api.downgradeEffort(['low', 'high', 'ultra'], 'max'), 'high')
   assert.equal(api.downgradeEffort(['high', 'max'], 'low'), 'high')
 })
@@ -283,6 +282,38 @@ test('switching uses the current actual effort at every step', async () => {
     assert.equal(state.current.reasoningEffort, 'low')
   } finally { switcher.dispose() }
   assert.equal(directory.select, select)
+})
+
+test('switching inherits the effective Off or positive default and falls back when Off is unavailable', async () => {
+  const source = { id: 'a', reasoning: { defaultEffort: 'max', efforts: [{ id: 'off' }, { id: 'high' }, { id: 'max' }] } }
+  const target = { id: 'b', reasoning: { defaultEffort: 'high', efforts: [{ id: 'off' }, { id: 'low' }, { id: 'high' }] } }
+  const other = { id: 'c', reasoning: { efforts: [{ id: 'low' }] } }
+  const groups = [{ id: 'p', models: [source, target, other] }, { id: 'deepseek-account', models: [target] }]
+  let current = { provider: 'p', model: 'a', reasoningEffort: 'off' }
+  const directory = { store: { getSnapshot: () => ({ current, groups }) }, async select(selection) {
+    current = selection
+    return { ok: true }
+  } }
+  const switcher = api.createEffortSwitcher()
+  switcher.attach(directory)
+  try {
+    await directory.select({ provider: 'p', model: 'b' })
+    assert.equal(current.reasoningEffort, 'off')
+    await directory.select({ provider: 'p', model: 'c' })
+    assert.equal(current.reasoningEffort, 'low')
+    await directory.select({ provider: 'deepseek-account', model: 'b' })
+    assert.equal(current.reasoningEffort, 'low')
+    current = { provider: 'p', model: 'a' }
+    await directory.select({ provider: 'p', model: 'b' })
+    assert.equal(current.reasoningEffort, 'high')
+    source.reasoning.defaultEffort = 'off'
+    current = { provider: 'p', model: 'a' }
+    await directory.select({ provider: 'p', model: 'b' })
+    assert.equal(current.reasoningEffort, 'off')
+    current = { provider: 'p', model: 'a' }
+    await directory.select({ provider: 'p', model: 'c' })
+    assert.equal(current.reasoningEffort, 'low')
+  } finally { switcher.dispose() }
 })
 
 test('failed selection leaves the actual host state as the source', async () => {
@@ -472,8 +503,56 @@ test('effort menu clears saving state and reports controller failures', async ()
     await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(failures, [message])
     assert.equal(dismissed, false)
-    assert.deepEqual(updates, controller ? [true, false] : [])
+    assert.deepEqual(updates, controller ? ['max', null] : [])
   }
+})
+
+test('pending Tab confirmation keeps the selected row focusable and allows retry after rejection', async () => {
+  const model = { id: 'a', reasoning: { defaultEffort: 'low', efforts: [{ id: 'off' }, { id: 'low' }] } }
+  const state = { current: { provider: 'p', model: 'a', reasoningEffort: 'low' }, groups: [{ id: 'p', models: [model] }] }
+  let resolveSelection
+  let savingLevel = null
+  let dismissed = 0
+  const requests = []
+  const failures = []
+  const react = {
+    useCallback: callback => callback,
+    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+    useState: () => [savingLevel, value => { savingLevel = value }],
+    useRef: initial => ({ current: initial }),
+    useLayoutEffect: () => {},
+    createElement: (type, props, ...children) => ({ type, props, children }),
+  }
+  const pane = loadPlugin(react).__test.EffortMenuPane
+  const render = () => pane({
+    directory: { getSnapshot: () => state },
+    directoryController: { select: selection => new Promise(resolve => {
+      requests.push(selection.reasoningEffort)
+      resolveSelection = resolve
+    }) },
+    locked: savingLevel !== null,
+    reportFailure: message => failures.push(message),
+    dismiss: () => { dismissed++ },
+  }).children[0]
+  const tab = { key: 'Tab', preventDefault() {}, stopPropagation() {} }
+  render()[0].props.onKeyDown(tab)
+  const [off, low] = render()
+  assert.equal(off.props.disabled, false)
+  assert.equal(off.props['aria-disabled'], true)
+  assert.equal(low.props.disabled, true)
+  off.props.onKeyDown(tab)
+  off.props.onClick()
+  assert.deepEqual(requests, ['off'])
+  resolveSelection({ ok: false, error: { code: 'UNSUPPORTED_REASONING_EFFORT' } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(dismissed, 0)
+  assert.equal(failures.length, 1)
+  assert.equal(render()[1].props['aria-checked'], true)
+  render()[0].props.onKeyDown(tab)
+  resolveSelection({ ok: true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests, ['off', 'off'])
+  assert.equal(dismissed, 1)
 })
 
 test('failed pane registration leaves the native menu available', () => {
@@ -609,7 +688,7 @@ test('unmounted or superseded effort panes ignore late results', async () => {
       await new Promise(resolve => setImmediate(resolve))
       assert.equal(dismissed, 0)
       assert.deepEqual(failures, [])
-      assert.deepEqual(updates, mode === 'unmount' ? [true] : [true, false])
+      assert.deepEqual(updates, mode === 'unmount' ? ['max'] : ['max', null])
       if (mode !== 'unmount') cleanup()
     } finally { preserver.dispose() }
   }

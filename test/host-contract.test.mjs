@@ -24,11 +24,14 @@ test('host slots apply only catalog effort IDs', async () => {
   const slots = new Map()
   const disposers = []
   const effects = []
-  const model = { id: 'deepseek-v4', reasoning: { efforts: [{ id: 'low' }, { id: 'high' }, { id: 'max' }] } }
+  const model = { id: 'deepseek-v4', reasoning: {
+    defaultEffort: 'off',
+    efforts: [{ id: 'off', name: 'Off' }, { id: 'low' }, { id: 'high' }, { id: 'max' }],
+  } }
   const other = { id: 'other', reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } }
   let state = {
     current: { provider: 'third-party', model: 'other', reasoningEffort: 'high' },
-    groups: [{ id: 'third-party', models: [model, other] }],
+    groups: [{ id: 'third-party', models: [model, other] }, { id: 'deepseek-account', models: [model] }],
   }
   const directory = {
     store: { getSnapshot: () => state, subscribe: () => () => {} },
@@ -67,9 +70,10 @@ test('host slots apply only catalog effort IDs', async () => {
     assert.equal(state.current.reasoningEffort, 'high')
     const tree = pane.component({ ...props, dismiss() {}, reportFailure: assert.fail })
     const rows = tree.children[0]
-    assert.deepEqual(rows.map(row => row.children[0]), ['Low', 'High', 'Max'])
+    assert.deepEqual(rows.map(row => row.children[0]), ['Off', 'Low', 'High', 'Max'])
     assert.ok(rows.every(row => !row.props.disabled))
-    rows[2].props.onClick()
+    assert.deepEqual(rows.filter(row => row.props.autoFocus).map(row => row.children[0]), ['High'])
+    rows[3].props.onClick()
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(state.current.reasoningEffort, 'max')
     await directory.select({ provider: 'third-party', model: 'other' })
@@ -81,6 +85,41 @@ test('host slots apply only catalog effort IDs', async () => {
     updatedTree.children[0][2].props.onClick()
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(state.current.reasoningEffort, 'MAX')
+
+    model.reasoning.efforts.unshift({ id: 'off', name: 'Off' })
+    let dismissed = 0
+    const render = () => pane.component({ ...props, dismiss: () => dismissed++, reportFailure: assert.fail }).children[0]
+    const off = render()[0]
+    const events = []
+    const tab = {
+      key: 'Tab', preventDefault: () => events.push('prevented'), stopPropagation: () => events.push('stopped'),
+    }
+    off.props.onKeyDown({ ...tab, shiftKey: true })
+    assert.deepEqual(events, [])
+    assert.equal(state.current.reasoningEffort, 'MAX')
+    off.props.onKeyDown(tab)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(events, ['prevented', 'stopped'])
+    assert.equal(state.current.reasoningEffort, 'off')
+    assert.equal(dismissed, 1)
+    assert.equal(render()[0].props['aria-checked'], true)
+
+    state.current = { provider: 'third-party', model: model.id }
+    assert.equal(render()[0].props['aria-checked'], true)
+    assert.equal(render()[0].props.autoFocus, true)
+
+    state.current = { provider: 'deepseek-account', model: model.id }
+    assert.equal(render()[0].children[0], 'Off')
+    model.reasoning.defaultEffort = 'HIGH'
+    assert.ok(render().every(row => row.children[0] !== 'Off'))
+
+    model.reasoning = { efforts: [{ id: 'off', name: 'Off' }] }
+    state.current = { provider: 'third-party', model: model.id, reasoningEffort: 'off' }
+    const offOnlyRows = render()
+    assert.deepEqual(offOnlyRows.map(row => row.children[0]), ['Default', 'Off'])
+    offOnlyRows[0].props.onClick()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(state.current.reasoningEffort, undefined)
   } finally {
     for (const dispose of disposers.reverse()) dispose()
     for (const dispose of effects.reverse()) dispose()
