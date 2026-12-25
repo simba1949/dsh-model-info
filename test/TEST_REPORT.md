@@ -26,9 +26,9 @@ Desktop 与 Web 使用隔离的 `fixture-gateway` 模型目录和本机 loopback
 - 从 Alpha 的 `Max` 切到 Beta 时降到 `High`。Delta 首次拒绝 `High` 后，插件重试 `Low` 并成功。
 - Desktop 与 Web 的 Alpha `Off` 请求均省略 `reasoning_effort`，本机模拟服务返回 `RC5_FIX_OK`。
 
-![DeepSeek Harness 0.3.0-rc.5 Desktop 中的模型菜单与 Off 档](./screenshots/0.0.7-rc5-desktop.png)
+![DeepSeek Harness Desktop 模型信息标签与 Max 档](../assets/deepseek-max.png)
 
-截图在 2026-12-25 15:50（Asia/Shanghai）从完成态的 Desktop 菜单捕获。图中的 Fixture Gateway 和模型只用于隔离测试，实际请求发送到本机模拟服务。
+报告配图使用仓库已有的 `assets/deepseek-max.png`。0.0.7 的 Off、Tab 和降档场景在 Desktop 与 Web 上另行实时复测，实际请求发送到本机模拟服务。
 
 ## 代码审查
 
