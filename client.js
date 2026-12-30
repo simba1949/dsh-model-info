@@ -173,7 +173,7 @@ window.__ModuleLoader__.load({
       '  opacity: 0.7;',
       '}',
       '[data-dsh-model-info-team="on"] {',
-      '  color: var(--dsw-alias-state-business-primary, #80aaff);',
+      '  color: var(--dsw-alias-button-info-fill, var(--dsw-alias-state-business-primary, #80aaff));',
       '  opacity: 1;',
       '  filter: drop-shadow(0 0 3px rgba(108, 157, 255, 0.55));',
       '}',
@@ -183,7 +183,7 @@ window.__ModuleLoader__.load({
       '[data-dsh-model-info-excluded-option] {',
       '  display: none !important;',
       '}',
-      '[data-model-menu]:has([data-dsh-model-info-picker], [data-dsh-model-info-model-entry]:not([hidden]), [data-dsh-model-info-effort-pane]) {',
+      '[data-model-menu]:not([data-menu-material]):has([data-dsh-model-info-picker], [data-dsh-model-info-model-entry]:not([hidden]), [data-dsh-model-info-effort-pane]) {',
       '  background: var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-base, Canvas)) !important;',
       '}',
       '.dsh-model-info-menu-item[hidden] { display: none !important; }',
@@ -195,8 +195,11 @@ window.__ModuleLoader__.load({
       '}',
       '.dsh-model-info-menu-item:hover, .dsh-model-info-effort-option:hover,',
       '.dsh-model-info-menu-item:focus-visible, .dsh-model-info-effort-option:focus-visible,',
-      '.dsh-model-info-effort-option[aria-checked="true"] { background: var(--dsw-alias-bg-interactive-hover, rgba(128,128,128,.16)); }',
-      'button[aria-haspopup="menu"] > span:has([data-dsh-model-info]) + span {',
+      '.dsh-model-info-effort-option[aria-checked="true"] { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-interactive-hover, rgba(128,128,128,.16))); }',
+      'button[aria-haspopup="menu"] > span:has([data-dsh-model-info]) ~ span:not([data-state]) {',
+      '  display: none !important;',
+      '}',
+      'button[aria-haspopup="menu"] > span:has([data-dsh-model-info-pending]) + span:not([data-state]):has(svg) {',
       '  display: none !important;',
       '}',
       ROOT_MENU + ' { width: min(304px, calc(100vw - 24px)) !important; max-width: min(304px, calc(100vw - 24px)) !important; padding: 6px !important; }',
@@ -212,7 +215,7 @@ window.__ModuleLoader__.load({
       ROOT_MENU + ' .dsh-mi-menu-chevron { flex: none; font-size: 15px; line-height: 14px; }',
       '[data-model-menu]:has([data-dsh-model-info-picker]) { width: min(600px, calc(100vw - 24px)) !important; max-width: min(600px, calc(100vw - 24px)) !important; }',
       '[data-model-menu]:has([data-dsh-model-info-picker]) > :has([data-dsh-model-info-picker]) { display: flex; flex-direction: column; flex: 0 1 auto; overflow: hidden !important; min-height: 0; }',
-      '[data-model-menu]:has(> [data-dsh-model-info-native-host]) > :not([data-dsh-model-info-native-host]) { display: none !important; }',
+      '[data-model-menu]:has(> [data-dsh-model-info-native-host]) > :not([data-dsh-model-info-native-host]):not([aria-hidden="true"]) { display: none !important; }',
       '[data-model-menu] > [data-dsh-model-info-native-host] { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 0 1 auto; overflow: hidden; }',
       '[data-dsh-model-info-model-entry] { min-height: 34px; }',
       '[data-dsh-model-info-picker] { box-sizing: border-box; container-type: inline-size; width: 100%; min-width: 0; min-height: 0; flex: 0 1 auto; }',
@@ -220,13 +223,13 @@ window.__ModuleLoader__.load({
       '.dsh-mi-picker > input { flex: none; }',
       '.dsh-mi-cli-toggle { display: flex; align-items: center; gap: 6px; align-self: flex-start; cursor: pointer; font-size: 12px; }',
       '.dsh-mi-picker .dsh-mi-cli-toggle input { width: 14px; height: 14px; padding: 0; margin: 0; cursor: pointer; }',
-      '.dsh-mi-picker input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 5px 9px; border: 1px solid var(--dsw-alias-border-primary, #8885); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; }',
+      '.dsh-mi-picker input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; padding: 5px 9px; border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-primary, #8885)); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12px; }',
       '.dsh-mi-picker input::placeholder { color: inherit; opacity: .65; }',
       '.dsh-mi-picker input:focus-visible, .dsh-mi-row:focus-visible { outline: 1px solid var(--dsw-alias-state-business-primary, #819bd5); outline-offset: -1px; }',
       '.dsh-mi-columns { display: grid; grid-template-columns: minmax(140px, 180px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: min(250px, 48vh); flex: 0 1 auto; min-height: 0; overflow: hidden; }',
       '.dsh-mi-providers, .dsh-mi-models, .dsh-mi-model-list { min-width: 0; min-height: 0; }',
       '.dsh-mi-providers, .dsh-mi-model-list { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--dsh-scrollbar-thumb, #8886) transparent; }',
-      '.dsh-mi-providers { border-inline-end: 1px solid #8883; padding-inline-end: 6px; }',
+      '.dsh-mi-providers { border-inline-end: 1px solid var(--dsw-alias-border-l2, #8883); padding-inline-end: 6px; }',
       '.dsh-mi-models { display: flex; flex-direction: column; overflow: hidden; padding-inline-start: 8px; }',
       '.dsh-mi-models > input, .dsh-mi-models > .dsh-mi-heading, .dsh-mi-back { flex: none; }',
       '.dsh-mi-model-list { position: relative; flex: 1 1 0; }',
@@ -826,6 +829,11 @@ window.__ModuleLoader__.load({
       }).finally(onDone)
     }
 
+    function accountNameOf(props) {
+      if (!props) return ''
+      return typeof props.getAccountProviderName === 'function' ? props.getAccountProviderName() : props.accountProviderName
+    }
+
     function ModelPickerItem(props) {
       const state = useDirectoryState(props.directory)
       const row = React.useRef(null)
@@ -834,7 +842,7 @@ window.__ModuleLoader__.load({
         return hideNativeEffortRow(row.current, props.nativeModelMenuLabel, setReady)
       }, [props.nativeModelMenuLabel])
       const current = state && state.current
-      const group = current && pickerGroups(state, props.accountProviderName, true).find(function (entry) { return entry.id === current.provider })
+      const group = current && pickerGroups(state, accountNameOf(props), true).find(function (entry) { return entry.id === current.provider })
       const model = group && group.models.find(function (entry) { return entry && entry.id === current.model })
       const value = model ? [displayProviderName(group), displayModelNameForProvider(model, group)].filter(Boolean).join(SEPARATOR) : ''
       const label = messageFor(props.translate, 'model')
@@ -851,7 +859,7 @@ window.__ModuleLoader__.load({
       React.useLayoutEffect(function () {
         return subscribeShowCli(setShowCli)
       }, [])
-      const groups = pickerGroups(state, props.accountProviderName, showCli)
+      const groups = pickerGroups(state, accountNameOf(props), showCli)
       const current = state && state.current
       const [providerId, setProvider] = React.useState(function () { return current && current.provider })
       const [globalQuery, setGlobal] = React.useState('')
@@ -1398,7 +1406,15 @@ window.__ModuleLoader__.load({
       }, [props.target])
       return React.createElement('div', {
         onClick: function (event) { event.stopPropagation() },
-        onMouseDown: function (event) { event.stopPropagation() },
+        onMouseDown: function (event) {
+          event.stopPropagation()
+          const target = event.target
+          if (target && typeof target.closest === 'function'
+            && (target.closest('button')
+              || !target.closest('a[href], input:not([type="checkbox"]), select, textarea, [role="button"], [contenteditable], [tabindex]'))) {
+            event.preventDefault()
+          }
+        },
         onKeyDown: function (event) {
           event.stopPropagation()
           if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close() }
@@ -1576,7 +1592,9 @@ window.__ModuleLoader__.load({
       function sessionFace(sessionId) {
         const face = {
           translate: function (key) { return translateMessage(ctx.locale, key) },
-          resolveBadgeText: resolveBadgeText, accountProviderName: modelLocale('provider.account'),
+          resolveBadgeText: resolveBadgeText,
+          accountProviderName: modelLocale('provider.account'),
+          getAccountProviderName: function () { return modelLocale('provider.account') },
         }
         try {
           const directory = ctx.modelDirectories.directoryFor(sessionId)

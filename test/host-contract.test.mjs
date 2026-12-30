@@ -125,3 +125,12 @@ test('host slots apply only catalog effort IDs', async () => {
     for (const dispose of effects.reverse()) dispose()
   }
 })
+
+test('package manifest targets DeepSeek Harness 0.4.0-rc.2 with consistent version metadata', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(manifest.version, '0.0.8')
+  assert.equal(manifest.dsh.version, manifest.version)
+  assert.equal(manifest.engines.dsh, '>=0.3.0-rc.2 <0.5.0-0')
+  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-primitives'))
+  assert.ok(manifest.dsh.client.external.includes('@deepseek-ai/dsh-client-ui-primitives/client'))
+})

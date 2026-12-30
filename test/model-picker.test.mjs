@@ -452,5 +452,28 @@ test('native picker guards missing ownerDocument, skips leaf querySelector, caps
   })
   content.props.onKeyDown({ key: 'Escape', defaultPrevented: false, stopPropagation() {}, preventDefault() {} })
   assert.equal(clicked, 1)
+  let nonFocusablePrevented = 0
+  let nonFocusableStopped = 0
+  content.props.onMouseDown({
+    target: { closest: () => null },
+    stopPropagation() { nonFocusableStopped++ },
+    preventDefault() { nonFocusablePrevented++ },
+  })
+  assert.equal(nonFocusableStopped, 1)
+  assert.equal(nonFocusablePrevented, 1)
+  let buttonPrevented = 0
+  content.props.onMouseDown({
+    target: { closest: selector => selector === 'button' ? { tagName: 'BUTTON' } : null },
+    stopPropagation() {},
+    preventDefault() { buttonPrevented++ },
+  })
+  assert.equal(buttonPrevented, 1)
+  let inputPrevented = 0
+  content.props.onMouseDown({
+    target: { closest: selector => selector === 'button' ? null : { tagName: 'INPUT' } },
+    stopPropagation() {},
+    preventDefault() { inputPrevented++ },
+  })
+  assert.equal(inputPrevented, 0)
   assert.match(api.STYLE_TEXT, /\.dsh-mi-columns\s*\{[^}]*height:\s*min\(250px,\s*48vh\)/)
 })

@@ -41,8 +41,8 @@ dsh plugin --profile desktop remove dsh-model-info
 ## 兼容与排查
 
 - 模型和等级以 Harness 会话目录为准。宿主拒绝继承的等级时，插件依次尝试更低档，最后使用适配器默认值。
-- Harness `0.3.0-rc.5` 的标准会话模型目录没有独立的发布日期或快照日期字段。只有宿主实际传递日期元数据时才显示日期，插件不会从模型名、ID 或徽标推测日期。
-- 若菜单无法识别宿主结构，插件保留原生入口。更新 Harness 后需复核菜单与插槽兼容性。
+- Harness `0.3.x` 与 `0.4.0-rc.2` 的标准会话模型目录没有独立的发布日期或快照日期字段。只有宿主实际传递日期元数据时才显示日期，插件不会从模型名、ID 或徽标推测日期。
+- 已适配 Harness `0.4.0-rc.2` 的 `MenuSurface` 半透明材质、团队图标插槽（`conversation.input.model.teamIcon`）及 `StateDot` 加载指示器。若菜单无法识别宿主结构，插件保留原生入口。更新 Harness 后需复核菜单与插槽兼容性。
 - 如果同时启用了 DS Bot，插件源码修改或升级后可能触发其内容指纹校验。请进入 DS Bot 的「设置 → 插件」，找到 `dsh-model-info`，点击「批准」重新授权当前版本，再确认插件已启用。
 
   ![DS Bot 插件页重新批准 dsh-model-info](./assets/ds-bot-approve.jpg)
