@@ -222,11 +222,14 @@ test('slot registration is minimal and cleans up', () => {
   assert.ok(registrations.every(registration => registration.disposed))
 })
 
-test('style suppresses only the sibling native effort after an enriched trigger caption', () => {
-  assert.match(api.STYLE_TEXT, /button\[aria-haspopup="menu"\] > span:has\(\[data-dsh-model-info\]\) \+ span/)
+test('style suppresses sibling native team/effort captions without hiding StateDot or MenuSurface material', () => {
+  assert.match(api.STYLE_TEXT, /button\[aria-haspopup="menu"\] > span:has\(\[data-dsh-model-info\]\) ~ span:not\(\[data-state\]\)/)
+  assert.match(api.STYLE_TEXT, /button\[aria-haspopup="menu"\] > span:has\(\[data-dsh-model-info-pending\]\) \+ span:not\(\[data-state\]\):has\(svg\)/)
   assert.match(api.STYLE_TEXT, /display: none !important/)
-  // The marker is nested inside the provider wrapper inside triggerLabel.
-  assert.match(api.STYLE_TEXT, /span:has\(\[data-dsh-model-info\]\) \+ span/)
+  assert.match(api.STYLE_TEXT, /\[data-model-menu\]:not\(\[data-menu-material\]\):has\(/)
+  assert.match(api.STYLE_TEXT, /\[data-model-menu\]:has\(> \[data-dsh-model-info-native-host\]\) > :not\(\[data-dsh-model-info-native-host\]\):not\(\[aria-hidden="true"\]\)/)
+  assert.match(api.STYLE_TEXT, /--dsw-alias-interactive-bg-hover/)
+  assert.match(api.STYLE_TEXT, /--dsw-alias-border-l2/)
 })
 
 test('registration failure is swallowed so the native selector continues', () => {
@@ -809,10 +812,15 @@ test('account provider name refreshes dynamically and teardown runs all disposer
             return () => { removed.push('picker-item'); throw new Error('boom') }
           }
           if (options.id === 'dsh-model-info') {
-            const first = options.inject('s').accountProviderName
+            const face = options.inject('s')
+            const first = face.accountProviderName
+            const dynamicFirst = face.getAccountProviderName()
             lang = 'English Account'
+            const dynamicSecond = face.getAccountProviderName()
             const second = options.inject('s').accountProviderName
             assert.equal(first, '中文账号')
+            assert.equal(dynamicFirst, '中文账号')
+            assert.equal(dynamicSecond, 'English Account')
             assert.equal(second, 'English Account')
           }
           return () => removed.push(options.key || options.id)
